@@ -9,6 +9,9 @@ export interface RouteMeta {
 
 const brand = 'ROZE Group'
 
+/** Text shown in the browser tab on every page. Per-page titles below are still used for social previews. */
+export const tabTitle = 'ROZE'
+
 export const routeMeta: RouteMeta[] = [
   {
     path: '/',

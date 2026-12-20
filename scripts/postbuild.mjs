@@ -9,7 +9,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { routeMeta, notFoundMeta } from '../src/data/meta.ts'
+import { routeMeta, notFoundMeta, tabTitle } from '../src/data/meta.ts'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const dist = join(root, 'dist')
@@ -23,7 +23,7 @@ const urlFor = (path) => (path === '/' ? `${siteUrl}/` : `${siteUrl}${path}/`)
 
 function render({ title, description, path }) {
   let html = template
-    .replace(/<title>[^<]*<\/title>/, `<title>${esc(title)}</title>`)
+    .replace(/<title>[^<]*<\/title>/, `<title>${esc(tabTitle)}</title>`)
     .replace(/(<meta name="description" content=")[^"]*/, `$1${esc(description)}`)
     .replace(/(<meta property="og:title" content=")[^"]*/, `$1${esc(title)}`)
     .replace(/(<meta property="og:description" content=")[^"]*/, `$1${esc(description)}`)

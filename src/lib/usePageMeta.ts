@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { site } from '../data/site'
+import { tabTitle } from '../data/meta'
 
 function setMeta(attr: 'name' | 'property', key: string, content: string) {
   let el = document.head.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`)
@@ -28,7 +29,7 @@ function setCanonical(href: string | null) {
 /** Keeps <title>, description, Open Graph and canonical in sync on client-side navigation. */
 export function usePageMeta(title: string, description: string, path: string | null) {
   useEffect(() => {
-    document.title = title
+    document.title = tabTitle
     setMeta('name', 'description', description)
     setMeta('property', 'og:title', title)
     setMeta('property', 'og:description', description)
