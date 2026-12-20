@@ -2,20 +2,20 @@ import { motion } from 'framer-motion'
 import { ButtonLink } from '../ui/Button'
 import { ease, fadeUp, stagger } from '../../lib/motion'
 
-/** The ROZE R mark, large and faint, as a quiet backdrop to the headline.
+/** A single rose, large and faint, as a quiet backdrop to the headline.
  * Shown from 1024px up, sized so it never runs under the headline. */
 function Mark() {
   return (
     <motion.img
-      src={`${import.meta.env.BASE_URL}brand/roze-mark-large.webp`}
+      src={`${import.meta.env.BASE_URL}brand/rose.webp`}
       alt=""
       aria-hidden="true"
-      width={821}
-      height={900}
+      width={316}
+      height={488}
       decoding="async"
-      className="pointer-events-none absolute top-1/2 right-[-4rem] hidden h-[30rem] w-auto -translate-y-[45%] select-none lg:block xl:right-[2%] xl:h-[38rem]"
+      className="pointer-events-none absolute top-1/2 right-[4%] hidden h-[30rem] w-auto -translate-y-[45%] select-none lg:block xl:right-[8%] xl:h-[38rem]"
       initial={{ opacity: 0, y: 24 }}
-      animate={{ opacity: 0.16, y: 0 }}
+      animate={{ opacity: 0.12, y: 0 }}
       transition={{ duration: 1.4, ease, delay: 0.3 }}
     />
   )
