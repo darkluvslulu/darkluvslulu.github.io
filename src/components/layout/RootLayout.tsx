@@ -3,10 +3,12 @@ import { MotionConfig, motion } from 'framer-motion'
 import { Header } from '../navigation/Header'
 import { Footer } from '../navigation/Footer'
 import { Snowfall } from './Snowfall'
+import { useInspectDeterrent } from '../../hooks/useInspectDeterrent'
 import { ease } from '../../lib/motion'
 
 export function RootLayout() {
   const { pathname } = useLocation()
+  useInspectDeterrent()
   return (
     <MotionConfig reducedMotion="user">
       <a
