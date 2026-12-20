@@ -14,7 +14,7 @@ export function Footer() {
           <p className="mt-6 max-w-xs text-sm text-fg-muted">{site.tagline}</p>
         </div>
         <nav aria-label="Footer">
-          <p className="eyebrow mb-5 text-rose-2">Company</p>
+          <p className="eyebrow mb-5 text-rose">Company</p>
           <ul className="space-y-3 text-sm">
             {nav.map((item) => (
               <li key={item.to}>
@@ -26,7 +26,7 @@ export function Footer() {
           </ul>
         </nav>
         <nav aria-label="Legal">
-          <p className="eyebrow mb-5 text-rose-2">Legal</p>
+          <p className="eyebrow mb-5 text-rose">Legal</p>
           <ul className="space-y-3 text-sm">
             <li><Link to="/privacy" className="link-underline text-fg-muted hover:text-fg">Privacy</Link></li>
             <li><Link to="/terms" className="link-underline text-fg-muted hover:text-fg">Terms of use</Link></li>

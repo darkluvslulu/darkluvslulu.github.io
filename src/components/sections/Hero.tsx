@@ -1,6 +1,8 @@
+import { useRef } from 'react'
 import { m } from 'framer-motion'
 import { isFirstPaint } from '../../lib/firstPaint'
 import { ButtonLink } from '../ui/Button'
+import { HeroGravityBackground } from './HeroGravityBackground'
 import { ease, fadeUp, stagger } from '../../lib/motion'
 
 /** A single rose, large and faint, as a quiet backdrop to the headline.
@@ -26,8 +28,10 @@ function Mark() {
 }
 
 export function Hero() {
+  const headline = useRef<HTMLHeadingElement>(null)
   return (
     <section className="relative overflow-hidden">
+      <HeroGravityBackground anchorRef={headline} />
       <Mark />
       <m.div
         className="container-page relative flex min-h-[88svh] flex-col justify-end pt-36 pb-20 md:min-h-[92svh] md:pb-28"
@@ -36,7 +40,7 @@ export function Hero() {
         animate="show"
       >
         <m.p variants={fadeUp} className="eyebrow">ROZE Group</m.p>
-        <m.h1 variants={fadeUp} className="mt-6 max-w-5xl text-display font-medium">
+        <m.h1 ref={headline} variants={fadeUp} className="mt-6 max-w-5xl text-display font-medium">
           A different{' '}
           <br />
           way forward.
