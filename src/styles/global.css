@@ -106,3 +106,45 @@
   }
   .link-underline:hover, .link-underline:focus-visible { background-size: 100% 1px; }
 }
+
+/* ---------------------------------------------------------------
+   Ambient background — see components/layout/AmbientBackground.tsx
+   --------------------------------------------------------------- */
+@layer components {
+  .ambient-glow {
+    position: absolute;
+    width: 70vmax;
+    height: 70vmax;
+    border-radius: 50%;
+    will-change: transform;
+    animation: ambient-drift 48s var(--ease-out-soft) infinite alternate;
+  }
+  .ambient-glow--a {
+    top: -30vmax;
+    left: -20vmax;
+    background: radial-gradient(closest-side, rgb(188 166 197 / 0.13), transparent);
+  }
+  .ambient-glow--b {
+    right: -25vmax;
+    top: 20vh;
+    background: radial-gradient(closest-side, rgb(137 116 143 / 0.12), transparent);
+    animation-duration: 62s;
+    animation-delay: -20s;
+    animation-direction: alternate-reverse;
+  }
+  .ambient-glow--c {
+    bottom: -40vmax;
+    left: 20vw;
+    background: radial-gradient(closest-side, rgb(216 199 220 / 0.06), transparent);
+    animation-duration: 75s;
+    animation-delay: -35s;
+  }
+  @keyframes ambient-drift {
+    0% { transform: translate3d(0, 0, 0) scale(1); }
+    50% { transform: translate3d(6vw, 4vh, 0) scale(1.08); }
+    100% { transform: translate3d(-4vw, 8vh, 0) scale(0.96); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ambient-glow { animation: none; }
+  }
+}
