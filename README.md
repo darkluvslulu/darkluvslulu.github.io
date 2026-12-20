@@ -12,7 +12,7 @@ Requires Node.js ≥ 22.18 (Node 24 LTS recommended — the build script reads a
 
 ```sh
 npm ci
-npm run dev        # http://localhost:5173/roze-group/
+npm run dev        # http://localhost:5173/
 ```
 
 | Script | Purpose |
@@ -53,15 +53,17 @@ description and canonical URL baked in. Direct visits and refreshes return HTTP 
 
 ## GitHub repository configuration
 
-1. Create a repository named `roze-group` and push this project to `main`.
+1. The site lives in `darkluvslulu/darkluvslulu.github.io` (a user site, served from the domain root). Push to `main`.
 2. **Settings → Pages → Build and deployment → Source: GitHub Actions.**
 3. Push to `main` (or run the workflow manually). `.github/workflows/deploy.yml` typechecks, lints, builds and deploys.
-4. The site appears at `https://<owner>.github.io/roze-group/`.
+4. The site appears at `https://darkluvslulu.github.io/`.
+
+The earlier project-site copy at `darkluvslulu/roze-group` (`/roze-group/`) is kept as a backup.
 
 The workflow takes the base path and public URL from `actions/configure-pages`, so canonical URLs, Open Graph
 tags and `sitemap.xml` use the real address automatically. A different repository name or a custom domain
 (Settings → Pages → Custom domain) needs no code change. For local builds, `vite.config.ts` defaults the base to
-`/roze-group/`; override with `BASE_PATH=/ npm run build`.
+`/`; for a project site build with `BASE_PATH=/<repo>/ npm run build`.
 
 ### Optional configuration (repository *variables*, not secrets — they are public in the built site)
 

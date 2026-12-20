@@ -5,7 +5,7 @@ export const site = {
   tagline: 'A different way forward.',
   description:
     'ROZE Group is an independent group building products and experiences across technology, security, entertainment and digital innovation.',
-  /** Absolute public URL including base path, e.g. https://user.github.io/roze-group. Empty when not configured. */
+  /** Absolute public URL including base path, e.g. https://darkluvslulu.github.io. Empty when not configured. */
   url: trimSlash((import.meta.env.VITE_SITE_URL as string | undefined) ?? ''),
   contactEndpoint: (import.meta.env.VITE_CONTACT_ENDPOINT as string | undefined) ?? '',
   contactEmail: (import.meta.env.VITE_CONTACT_EMAIL as string | undefined) ?? '',

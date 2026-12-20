@@ -2,9 +2,9 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
-// GitHub Pages project sites are served from /<repo>/. Override with BASE_PATH
-// (the deploy workflow sets it from actions/configure-pages) or '/' for a custom domain.
-const base = process.env.BASE_PATH ?? '/roze-group/'
+// Served from the root of https://darkluvslulu.github.io/. Override with BASE_PATH
+// (the deploy workflow sets it from actions/configure-pages), e.g. '/repo/' for a project site.
+const base = process.env.BASE_PATH ?? '/'
 
 export default defineConfig({
   base: base.endsWith('/') ? base : `${base}/`,
