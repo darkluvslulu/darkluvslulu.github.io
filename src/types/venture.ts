@@ -16,6 +16,15 @@ export interface VentureLink {
   href: string
 }
 
+export interface VentureImage {
+  /** Path under public/, without leading slash (the base path is prepended at runtime). */
+  src: string
+  alt: string
+  caption?: string
+  width: number
+  height: number
+}
+
 export interface Venture {
   slug: string
   name: string
@@ -27,6 +36,10 @@ export interface Venture {
   status: VentureStatus
   statusNote: string
   links: VentureLink[]
+  /** Real product screenshots, sourced from the venture's own published material. */
+  images?: VentureImage[]
+  /** Technical facts shown on the profile, e.g. platform or licence. */
+  facts?: { label: string; value: string }[]
   related: string[]
   theme: VentureTheme
 }

@@ -11,7 +11,7 @@ export default function VenturesPage() {
       <PageHero
         eyebrow="Ventures"
         title="Six ventures. Six identities."
-        intro="Each ROZE venture is independent, with its own design language and direction. All are currently in development — nothing here is presented as a released product."
+        intro="Each ROZE venture is independent, with its own design language and direction. All are in development; where an early build is public, its profile links to it."
       />
       <section aria-label="Venture portfolio" className="container-page pb-(--spacing-section)">
         <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">

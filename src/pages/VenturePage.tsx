@@ -51,12 +51,18 @@ export default function VenturePage() {
             ))}
           </Reveal>
           <Reveal className="md:col-span-4 md:col-start-9" delay={0.1}>
-            <dl className="divide-y rounded-card border" style={{ borderColor: `${t.fg}1f`, background: t.surface }}>
+            <dl className="divide-y rounded-card border" style={{ borderColor: `${t.fg}1f`, background: t.surface, ['--tw-divide-color' as string]: `${t.fg}1f` }}>
               <div className="p-6">
                 <dt className="text-xs uppercase tracking-[0.16em]" style={{ color: t.muted }}>Status</dt>
                 <dd className="mt-3"><StatusBadge status={v.status} accent={t.accent} /></dd>
                 <dd className="mt-3 text-sm" style={{ color: t.muted }}>{v.statusNote}</dd>
               </div>
+              {v.facts?.map((f) => (
+                <div key={f.label} className="flex items-baseline justify-between gap-4 px-6 py-4" style={{ borderColor: `${t.fg}1f` }}>
+                  <dt className="text-xs uppercase tracking-[0.16em]" style={{ color: t.muted }}>{f.label}</dt>
+                  <dd className="text-right text-sm" style={{ color: t.fg }}>{f.value}</dd>
+                </div>
+              ))}
               <div className="p-6" style={{ borderColor: `${t.fg}1f` }}>
                 <dt className="text-xs uppercase tracking-[0.16em]" style={{ color: t.muted }}>Links</dt>
                 <dd className="mt-3 text-sm" style={{ color: t.muted }}>
@@ -65,7 +71,7 @@ export default function VenturePage() {
                   ) : (
                     <ul className="space-y-2">
                       {v.links.map((l) => (
-                        <li key={l.href}><a href={l.href} rel="noopener noreferrer" target="_blank" className="link-underline" style={{ color: t.fg }}>{l.label}</a></li>
+                        <li key={l.href}><a href={l.href} rel="noopener noreferrer" target="_blank" className="link-underline" style={{ color: t.fg }}>{l.label}<span className="sr-only"> (opens in a new tab)</span></a></li>
                       ))}
                     </ul>
                   )}
@@ -96,9 +102,34 @@ export default function VenturePage() {
           <Reveal>
             <h2 id="imagery-title" className="text-title" style={{ color: t.fg }}>Product imagery</h2>
             <p className="mt-4 max-w-xl" style={{ color: t.muted }}>
-              Screenshots will be published here once {v.name} is ready to be shown. The artwork on this page is an abstract identity study, not the product.
+              {v.images?.length
+                ? `Screenshots from the current development build of ${v.name}, as published in its repository.`
+                : `Screenshots will be published here once ${v.name} is ready to be shown. The artwork on this page is an abstract identity study, not the product.`}
             </p>
           </Reveal>
+          {v.images && v.images.length > 0 && (
+            <ul className="mt-12 grid gap-5 md:grid-cols-2">
+              {v.images.map((img, i) => (
+                <Reveal as="li" key={img.src} delay={(i % 2) * 0.06} className={i === 0 ? 'md:col-span-2' : ''}>
+                  <figure>
+                    <img
+                      src={`${import.meta.env.BASE_URL}${img.src}`}
+                      alt={img.alt}
+                      width={img.width}
+                      height={img.height}
+                      loading={i === 0 ? 'eager' : 'lazy'}
+                      decoding="async"
+                      className="h-auto w-full rounded-card border"
+                      style={{ borderColor: `${t.fg}1f` }}
+                    />
+                    {img.caption && (
+                      <figcaption className="mt-3 text-sm" style={{ color: t.muted }}>{img.caption}</figcaption>
+                    )}
+                  </figure>
+                </Reveal>
+              ))}
+            </ul>
+          )}
         </section>
       </article>
 
