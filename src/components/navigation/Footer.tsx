@@ -5,7 +5,7 @@ import { Wordmark } from '../ui/Wordmark'
 export function Footer() {
   const year = new Date().getFullYear()
   return (
-    <footer className="border-t border-line bg-bg-2/60">
+    <footer className="border-t border-line bg-bg-2">
       <div className="container-page grid gap-12 py-16 md:grid-cols-[1fr_auto_auto] md:gap-20 md:py-20">
         <div>
           <Link to="/" aria-label="ROZE Group — home" className="inline-block">

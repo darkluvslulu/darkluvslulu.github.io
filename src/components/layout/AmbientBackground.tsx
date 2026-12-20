@@ -10,7 +10,6 @@ export function AmbientBackground() {
       <div className="ambient-glow ambient-glow--a" />
       <div className="ambient-glow ambient-glow--b" />
       <div className="ambient-glow ambient-glow--c" />
-      <div className="ambient-grain" />
     </div>
   )
 }

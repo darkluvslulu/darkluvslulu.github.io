@@ -113,46 +113,36 @@
 @layer components {
   .ambient-glow {
     position: absolute;
+    width: 70vmax;
+    height: 70vmax;
     border-radius: 50%;
     will-change: transform;
-    animation: ambient-drift 60s ease-in-out infinite alternate;
+    animation: ambient-drift 48s var(--ease-out-soft) infinite alternate;
   }
   .ambient-glow--a {
-    top: -35vmax;
-    left: -25vmax;
-    width: 85vmax;
-    height: 85vmax;
-    background: radial-gradient(closest-side, rgb(150 104 178 / 0.22), rgb(150 104 178 / 0.08) 45%, transparent);
+    top: -30vmax;
+    left: -20vmax;
+    background: radial-gradient(closest-side, rgb(188 166 197 / 0.13), transparent);
   }
   .ambient-glow--b {
-    top: 25vh;
-    right: -35vmax;
-    width: 75vmax;
-    height: 75vmax;
-    background: radial-gradient(closest-side, rgb(188 140 196 / 0.14), rgb(188 140 196 / 0.05) 50%, transparent);
-    animation-duration: 80s;
-    animation-delay: -30s;
+    right: -25vmax;
+    top: 20vh;
+    background: radial-gradient(closest-side, rgb(137 116 143 / 0.12), transparent);
+    animation-duration: 62s;
+    animation-delay: -20s;
     animation-direction: alternate-reverse;
   }
   .ambient-glow--c {
-    bottom: -45vmax;
-    left: 10vw;
-    width: 80vmax;
-    height: 80vmax;
-    background: radial-gradient(closest-side, rgb(110 86 150 / 0.16), transparent);
-    animation-duration: 95s;
-    animation-delay: -50s;
-  }
-  /* Fine grain: hides gradient banding on dark screens. */
-  .ambient-grain {
-    position: absolute;
-    inset: 0;
-    opacity: 0.05;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    bottom: -40vmax;
+    left: 20vw;
+    background: radial-gradient(closest-side, rgb(216 199 220 / 0.06), transparent);
+    animation-duration: 75s;
+    animation-delay: -35s;
   }
   @keyframes ambient-drift {
-    from { transform: translate3d(0, 0, 0) scale(1); }
-    to { transform: translate3d(8vw, 6vh, 0) scale(1.12); }
+    0% { transform: translate3d(0, 0, 0) scale(1); }
+    50% { transform: translate3d(6vw, 4vh, 0) scale(1.08); }
+    100% { transform: translate3d(-4vw, 8vh, 0) scale(0.96); }
   }
   @media (prefers-reduced-motion: reduce) {
     .ambient-glow { animation: none; }
