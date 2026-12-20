@@ -67,7 +67,7 @@ export default function VenturePage() {
                 <dt className="text-xs uppercase tracking-[0.16em]" style={{ color: t.muted }}>Links</dt>
                 <dd className="mt-3 text-sm" style={{ color: t.muted }}>
                   {v.links.length === 0 ? (
-                    'No public links yet.'
+                    v.linksEmpty ?? 'No public links yet.'
                   ) : (
                     <ul className="space-y-2">
                       {v.links.map((l) => (
@@ -83,9 +83,9 @@ export default function VenturePage() {
 
         <section className="container-page border-t py-20 md:py-28" style={{ borderColor: `${t.fg}14` }} aria-labelledby="focus-title">
           <Reveal>
-            <h2 id="focus-title" className="text-title" style={{ color: t.fg }}>Areas of focus</h2>
+            <h2 id="focus-title" className="text-title" style={{ color: t.fg }}>{v.focusTitle ?? 'Areas of focus'}</h2>
             <p className="mt-4 max-w-xl" style={{ color: t.muted }}>
-              The direction this venture is working towards — not a list of released features.
+              {v.focusIntro ?? 'The direction this venture is working towards — not a list of released features.'}
             </p>
           </Reveal>
           <ul className="mt-12 grid gap-px overflow-hidden rounded-card sm:grid-cols-2" style={{ background: `${t.fg}1a` }}>
@@ -98,6 +98,7 @@ export default function VenturePage() {
           </ul>
         </section>
 
+        {v.showImagery !== false && (
         <section className="container-page border-t py-20 md:py-28" style={{ borderColor: `${t.fg}14` }} aria-labelledby="imagery-title">
           <Reveal>
             <h2 id="imagery-title" className="text-title" style={{ color: t.fg }}>Product imagery</h2>
@@ -131,6 +132,7 @@ export default function VenturePage() {
             </ul>
           )}
         </section>
+        )}
       </article>
 
       <section className="bg-bg-2" aria-labelledby="related-title">

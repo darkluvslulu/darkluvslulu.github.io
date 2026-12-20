@@ -46,7 +46,7 @@ export default function AboutPage() {
       <PageHero
         eyebrow="About"
         title="One group. Many directions."
-        intro="ROZE Group is the independent parent behind a small portfolio of ventures across technology, security, productivity, gaming and entertainment."
+        intro="ROZE Group is the independent parent behind a small portfolio of ventures across technology, security, productivity, community, gaming and entertainment."
       />
       <section className="border-t border-line">
         <div className="container-page py-(--spacing-section)">

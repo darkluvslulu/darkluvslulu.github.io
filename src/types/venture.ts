@@ -40,6 +40,13 @@ export interface Venture {
   images?: VentureImage[]
   /** Technical facts shown on the profile, e.g. platform or licence. */
   facts?: { label: string; value: string }[]
+  /** Overrides for the 'Areas of focus' section heading and intro. */
+  focusTitle?: string
+  /** Text shown when `links` is empty. */
+  linksEmpty?: string
+  focusIntro?: string
+  /** Set false for ventures where product screenshots do not apply (e.g. a community). */
+  showImagery?: boolean
   related: string[]
   theme: VentureTheme
 }
