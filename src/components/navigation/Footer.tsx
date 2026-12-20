@@ -1,3 +1,4 @@
+import { Divider } from '../ui/Divider'
 import { Link } from 'react-router'
 import { nav, site } from '../../data/site'
 import { Wordmark } from '../ui/Wordmark'
@@ -6,6 +7,7 @@ export function Footer() {
   const year = new Date().getFullYear()
   return (
     <footer>
+      <Divider />
       <div className="container-page grid gap-12 py-16 md:grid-cols-[1fr_auto_auto] md:gap-20 md:py-20">
         <div>
           <Link to="/" aria-label="ROZE Group — home" className="inline-block">
