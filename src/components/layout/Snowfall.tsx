@@ -12,7 +12,7 @@ interface Flake {
 
 /**
  * Gentle falling snow on a single canvas. Decorative only.
- * - Not rendered at all under prefers-reduced-motion.
+ * - Under prefers-reduced-motion it still shows, but fewer flakes fall at half speed with less sway.
  * - Flake count scales with viewport area and is capped.
  * - requestAnimationFrame pauses automatically in background tabs.
  */
@@ -34,8 +34,8 @@ export function Snowfall() {
       x: Math.random() * w,
       y: y ?? Math.random() * h,
       r: 0.6 + Math.random() * 1.8,
-      speed: 12 + Math.random() * 28, // px per second
-      drift: 6 + Math.random() * 14,
+      speed: (12 + Math.random() * 28) * (motion.matches ? 0.5 : 1), // px per second
+      drift: (6 + Math.random() * 14) * (motion.matches ? 0.4 : 1),
       phase: Math.random() * Math.PI * 2,
       alpha: 0.25 + Math.random() * 0.45,
     })
@@ -47,7 +47,7 @@ export function Snowfall() {
       canvas.width = w * dpr
       canvas.height = h * dpr
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      const target = Math.min(140, Math.round((w * h) / 14000))
+      const target = Math.round(Math.min(140, (w * h) / 14000) * (motion.matches ? 0.6 : 1))
       while (flakes.length < target) flakes.push(make())
       flakes.length = target
     }
@@ -71,10 +71,9 @@ export function Snowfall() {
 
     const start = () => {
       cancelAnimationFrame(raf)
-      if (motion.matches) {
-        ctx.clearRect(0, 0, w, h)
-        return
-      }
+      flakes.length = 0
+      resize()
+      ctx.fillStyle = '#f0edf0'
       last = 0
       raf = requestAnimationFrame(frame)
     }
