@@ -1,9 +1,11 @@
 import { useEffect, useRef, type RefObject } from 'react'
+import { heroEnergy } from '../../lib/heroEnergy'
 
 /**
- * Gravity-lensing starfield for the homepage hero. The headline acts as a mass:
+ * Gravity-lensing starfield for the homepage hero. The prompt bar acts as a mass:
  * nearby stars are pulled into orbit around it and stretched into short streaks
- * that flow along its outline; further out they barely drift.
+ * that flow along its outline; further out they barely drift. Orbits speed up
+ * and glow brighter while the bar is focused or the assistant is answering.
  *
  * Zero dependencies: a raw WebGL fragment shader on a full-screen triangle, with
  * a 2D-canvas orbiting-particle fallback when WebGL is unavailable.
@@ -22,6 +24,7 @@ import { useEffect, useRef, type RefObject } from 'react'
 const BG = [16 / 255, 16 / 255, 20 / 255] as const // --color-bg #101014
 const LAVENDER = [201 / 255, 182 / 255, 242 / 255] as const // #c9b6f2
 const VIOLET = [155 / 255, 124 / 255, 232 / 255] as const // #9b7ce8
+const PURPLE = [192 / 255, 132 / 255, 252 / 255] as const // #c084fc
 
 const VERT = `
 attribute vec2 a_pos;
@@ -31,14 +34,16 @@ void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }
 const FRAG = `
 precision highp float;
 uniform vec2 u_res;      // canvas size, device pixels
-uniform vec2 u_center;   // centre of the mass, device pixels (origin bottom-left)
+uniform vec2 u_center;   // centre of the mass (the prompt bar), device pixels, origin bottom-left
 uniform vec2 u_half;     // half-size of the mass, device pixels
 uniform vec2 u_bend;     // pointer offset, roughly -1..1
 uniform float u_dpr;
 uniform float u_time;
+uniform float u_energy;  // 0 at rest .. 1 while the assistant answers
 uniform vec3 u_bg;
 uniform vec3 u_lav;
 uniform vec3 u_vio;
+uniform vec3 u_pur;
 
 vec4 hash4(vec2 p) {
   vec4 q = vec4(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)),
@@ -46,26 +51,30 @@ vec4 hash4(vec2 p) {
   return fract(sin(q) * 43758.5453);
 }
 
+// Signed distance to a rounded box (the prompt bar's pill shape).
+float sdRoundBox(vec2 p, vec2 b, float r) {
+  vec2 q = abs(p) - b + r;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
 void main() {
-  vec2 H = u_half;
+  float R = 110.0 * u_dpr;                          // reach of the mass's pull
   vec2 p = gl_FragCoord.xy - u_center - u_bend * vec2(18.0, -12.0) * u_dpr;
-  vec2 e = p / H;                                   // 1.0 ~ the outline of the mass
-  float re = length(e);
-  float rs = pow(pow(abs(e.x), 4.0) + pow(abs(e.y), 4.0), 0.25); // squircle: matches the text block
+  float sd = sdRoundBox(p, u_half, min(u_half.y, 22.0 * u_dpr));
+  float near = exp(-max(sd, 0.0) / R);              // 1 at the bar's edge, fading outwards
 
-  // Influence of the mass: strong at its outline, gone a few widths away.
-  float near = exp(-max(re - 0.85, 0.0) * 1.7);
-
-  // Orbit: rotate the sampling position around the mass, faster close in.
-  float theta = -u_time * 0.16 * near * near;
+  // Orbit in a space stretched to the bar's proportions, so paths hug the pill.
+  vec2 H = u_half + vec2(R * 0.7);
+  vec2 e = p / H;
+  float theta = -u_time * 0.2 * near * near;
   float c = cos(theta), s = sin(theta);
   vec2 eo = mat2(c, s, -s, c) * e;
-  eo *= 1.0 - 0.22 * near;                          // lensing: magnify the field near the mass
+  eo *= 1.0 - 0.2 * near;                           // lensing: magnify the field near the mass
   vec2 sp = eo * H / u_dpr;                         // sample position, CSS pixels
 
   vec2 tng = normalize(H * vec2(-eo.y, eo.x) + 1e-4); // direction of flow
   vec2 nrm = vec2(-tng.y, tng.x);
-  float stretch = 1.0 + 9.0 * near * near * near;   // stars become streaks near the mass
+  float stretch = 1.0 + (10.0 + 6.0 * u_energy) * near * near * near;
 
   const float G = 22.0;                             // star grid, CSS pixels
   vec2 cell = floor(sp / G);
@@ -76,29 +85,32 @@ void main() {
       vec4 h = hash4(id);
       if (h.z < 0.5) continue;                      // about half the cells hold a star
       vec2 dv = sp - (id + h.xy) * G;
-      float along = dot(dv, tng) / stretch;
-      float across = dot(dv, nrm);
-      float d = length(vec2(along, across));
+      float d = length(vec2(dot(dv, tng) / stretch, dot(dv, nrm)));
       float size = 0.55 + 0.8 * h.w;
       float twinkle = 0.75 + 0.25 * sin(u_time * (0.6 + 1.4 * h.x) + h.y * 40.0);
-      float b = smoothstep(size * 1.6, 0.0, d) * (0.25 + 0.75 * h.w * h.w) * twinkle * (1.0 + 1.6 * near * near);
-      col += mix(u_vio, mix(u_lav, vec3(0.95, 0.93, 1.0), 0.45), h.x) * b;
+      float b = smoothstep(size * 1.6, 0.0, d) * (0.25 + 0.75 * h.w * h.w) * twinkle;
+      b *= 1.0 + (1.6 + 1.2 * u_energy) * near * near;
+      vec3 tint = h.y < 0.33 ? u_pur : (h.y < 0.66 ? u_vio : mix(u_lav, vec3(0.95, 0.93, 1.0), 0.4));
+      col += tint * b;
     }
   }
 
-  // The mass itself stays quiet so the headline reads.
-  float hide = mix(0.12, 1.0, smoothstep(0.7, 1.05, rs));
-  col *= hide;
+  // Lensing ring hugging the bar, brighter while the assistant is active.
+  float ring = exp(-pow(sd / (10.0 * u_dpr) - 1.4, 2.0)) * (0.05 + 0.13 * u_energy);
+  float halo = exp(-max(sd, 0.0) / (60.0 * u_dpr)) * (0.02 + 0.05 * u_energy);
+  col *= smoothstep(-4.0 * u_dpr, 6.0 * u_dpr, sd); // no stars inside the bar itself
+  col += mix(u_vio, u_pur, 0.5) * (ring + halo);
 
-  // Radial vignette so every edge settles back to the page background.
+  // OLED black at the centre, settling back to the page background at the edges.
   vec2 v = gl_FragCoord.xy / u_res - 0.5;
   float vig = smoothstep(0.8, 0.3, length(v * vec2(1.0, 1.3)));
-  gl_FragColor = vec4(u_bg + col * vig, 1.0);
+  gl_FragColor = vec4(mix(u_bg, col, vig), 1.0);
 }
 `
 
 interface Frame {
   time: number
+  energy: number
   cx: number
   cy: number
   hx: number
@@ -147,10 +159,11 @@ function createWebGL(canvas: HTMLCanvasElement): Renderer | null {
   gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
 
   const u = (name: string) => gl.getUniformLocation(prog, name)
-  const uRes = u('u_res'), uCenter = u('u_center'), uHalf = u('u_half'), uBend = u('u_bend'), uDpr = u('u_dpr'), uTime = u('u_time')
+  const uRes = u('u_res'), uCenter = u('u_center'), uHalf = u('u_half'), uBend = u('u_bend'), uDpr = u('u_dpr'), uTime = u('u_time'), uEnergy = u('u_energy')
   gl.uniform3fv(u('u_bg'), BG)
   gl.uniform3fv(u('u_lav'), LAVENDER)
   gl.uniform3fv(u('u_vio'), VIOLET)
+  gl.uniform3fv(u('u_pur'), PURPLE)
 
   return {
     resize(w, h, dpr) {
@@ -163,6 +176,7 @@ function createWebGL(canvas: HTMLCanvasElement): Renderer | null {
       gl.uniform2f(uHalf, f.hx, f.hy)
       gl.uniform2f(uBend, f.bx, f.by)
       gl.uniform1f(uTime, f.time)
+      gl.uniform1f(uEnergy, f.energy)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
     },
     dispose() {
@@ -243,29 +257,19 @@ export function HeroGravityBackground({ anchorRef }: { anchorRef: RefObject<HTML
       const small = window.matchMedia('(pointer: coarse), (max-width: 767px)').matches
       const dpr = Math.min(window.devicePixelRatio || 1, small ? 1.5 : 2)
 
-      const f: Frame = { time: 0, cx: 0, cy: 0, hx: 1, hy: 1, bx: 0, by: 0 }
+      const f: Frame = { time: 0, energy: 0, cx: 0, cy: 0, hx: 1, hy: 1, bx: 0, by: 0 }
       const target = { x: 0, y: 0 }
       let raf = 0, visible = true, last = 0
 
-      const measure = () => {
+      // Where the bar sits relative to the canvas (cheap: reads layout, writes nothing).
+      const locate = () => {
         const rect = canvas.getBoundingClientRect()
-        canvas.width = Math.max(1, Math.round(rect.width * dpr))
-        canvas.height = Math.max(1, Math.round(rect.height * dpr))
-        renderer.resize(canvas.width, canvas.height, dpr)
-        // Measure the text itself, not the (full-width) heading box.
-        const el = anchorRef.current
-        let a: DOMRect | undefined
-        if (el) {
-          const range = document.createRange()
-          range.selectNodeContents(el)
-          a = range.getBoundingClientRect()
-        }
+        const a = anchorRef.current?.getBoundingClientRect()
         if (a) {
-          // The mass hugs the headline's actual text, with a little breathing room.
           f.cx = (a.left + a.width / 2 - rect.left) * dpr
           f.cy = (a.top + a.height / 2 - rect.top) * dpr
-          f.hx = (a.width / 2 + 28) * dpr
-          f.hy = (a.height / 2 + 22) * dpr
+          f.hx = (a.width / 2) * dpr
+          f.hy = (a.height / 2) * dpr
         } else {
           f.cx = canvas.width / 2
           f.cy = canvas.height / 2
@@ -273,11 +277,20 @@ export function HeroGravityBackground({ anchorRef }: { anchorRef: RefObject<HTML
           f.hy = canvas.height / 8
         }
       }
+      const measure = () => {
+        const rect = canvas.getBoundingClientRect()
+        canvas.width = Math.max(1, Math.round(rect.width * dpr))
+        canvas.height = Math.max(1, Math.round(rect.height * dpr))
+        renderer.resize(canvas.width, canvas.height, dpr)
+        locate()
+      }
 
       const frame = (now: number) => {
         const dt = last ? Math.min(0.1, (now - last) / 1000) : 0
+        if (Math.round(now / 250) !== Math.round(last / 250)) locate() // follow the bar if the layout moves
         last = now
-        f.time += dt * pace
+        f.energy += (heroEnergy.target - f.energy) * Math.min(1, dt * 3) // smooth lerp
+        f.time += dt * pace * (1 + 1.6 * f.energy) // orbits speed up while the assistant is active
         f.bx += (target.x - f.bx) * 0.05 // smooth lerp towards the pointer
         f.by += (target.y - f.by) * 0.05
         renderer.draw(f)

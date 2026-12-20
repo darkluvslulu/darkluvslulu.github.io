@@ -114,3 +114,9 @@
   }
   .link-underline:hover::after, .link-underline:focus-visible::after { transform: scaleX(1); }
 }
+
+/* ROZE assistant: thinking dots and streaming caret (opacity only). */
+@keyframes thinking-pulse { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+@keyframes caret-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+.thinking-dot { animation: thinking-pulse 1s ease-in-out infinite; }
+.caret { animation: caret-blink 0.9s steps(1) infinite; }
