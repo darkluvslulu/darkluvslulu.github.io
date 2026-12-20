@@ -8,8 +8,8 @@
    --------------------------------------------------------------- */
 @theme {
   /* colour */
-  --color-bg: #101014;
-  --color-bg-2: #17161b;
+  --color-bg: #000000;
+  --color-bg-2: #0b0b0e;
   --color-surface: #201e24;
   --color-fg: #f0edf0;
   --color-fg-muted: #a8a2aa;

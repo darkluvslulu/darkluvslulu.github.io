@@ -73,7 +73,7 @@ export function ContactForm() {
   }
 
   return (
-    <form ref={formRef} onSubmit={onSubmit} noValidate aria-describedby="form-status" className="rounded-card border border-line bg-bg-2 p-6 sm:p-10">
+    <form ref={formRef} onSubmit={onSubmit} noValidate aria-describedby="form-status" className="rounded-card border border-line bg-black/60 p-6 backdrop-blur-md sm:p-10">
       {disabled && (
         <div role="note" className="mb-8 rounded-xl border border-line bg-surface p-5 text-sm text-fg-muted">
           <p className="font-medium text-fg">Online enquiries are not open yet.</p>

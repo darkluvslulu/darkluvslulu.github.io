@@ -8,7 +8,7 @@ import { ButtonLink } from '../ui/Button'
 export function Portfolio() {
   const [a, b] = ventures
   return (
-    <section aria-labelledby="portfolio-title" className="bg-bg-2">
+    <section aria-labelledby="portfolio-title" className="border-y border-line">
       <div className="container-page py-(--spacing-section)">
         <SectionHeading
           id="portfolio-title"

@@ -21,7 +21,7 @@ import { heroEnergy } from '../../lib/heroEnergy'
  *   as broken, so the motion is calmed rather than removed.)
  */
 
-const BG = [16 / 255, 16 / 255, 20 / 255] as const // --color-bg #101014
+const BG = [0, 0, 0] as const // --color-bg #000000
 const LAVENDER = [201 / 255, 182 / 255, 242 / 255] as const // #c9b6f2
 const VIOLET = [155 / 255, 124 / 255, 232 / 255] as const // #9b7ce8
 const PURPLE = [192 / 255, 132 / 255, 252 / 255] as const // #c084fc
