@@ -1,11 +1,12 @@
 import { useEffect, useRef, type RefObject } from 'react'
 
 /**
- * Gravity-well backdrop for the homepage hero: faint lavender filaments swirling
- * and lensing around a dark centre placed behind the headline.
+ * Gravity-lensing starfield for the homepage hero. The headline acts as a mass:
+ * nearby stars are pulled into orbit around it and stretched into short streaks
+ * that flow along its outline; further out they barely drift.
  *
  * Zero dependencies: a raw WebGL fragment shader on a full-screen triangle, with
- * a 2D-canvas orbital-streak fallback when WebGL is unavailable.
+ * a 2D-canvas orbiting-particle fallback when WebGL is unavailable.
  *
  * Performance contract:
  * - The canvas is in the prerendered HTML at opacity 0 (absolute, inset-0), so it
@@ -13,7 +14,9 @@ import { useEffect, useRef, type RefObject } from 'react'
  *   hydration; the canvas then fades in over 600ms.
  * - The animation loop stops when the hero leaves the viewport or the tab is hidden.
  * - Device pixel ratio is capped (1.5 on touch/small screens, 2 elsewhere).
- * - prefers-reduced-motion: one static frame, no loop, no pointer tracking.
+ * - prefers-reduced-motion: the flow runs at a third of the speed, with no
+ *   pointer tracking. (Many people have OS animations off; a frozen frame read
+ *   as broken, so the motion is calmed rather than removed.)
  */
 
 const BG = [16 / 255, 16 / 255, 20 / 255] as const // --color-bg #101014
@@ -27,66 +30,86 @@ void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }
 
 const FRAG = `
 precision highp float;
-uniform vec2 u_res;      // canvas size in device pixels
-uniform vec2 u_center;   // gravity well centre in device pixels (origin bottom-left)
-uniform vec2 u_bend;     // pointer-driven bend, roughly -1..1
+uniform vec2 u_res;      // canvas size, device pixels
+uniform vec2 u_center;   // centre of the mass, device pixels (origin bottom-left)
+uniform vec2 u_half;     // half-size of the mass, device pixels
+uniform vec2 u_bend;     // pointer offset, roughly -1..1
+uniform float u_dpr;
 uniform float u_time;
 uniform vec3 u_bg;
 uniform vec3 u_lav;
 uniform vec3 u_vio;
 
-const float TAU = 6.2831853;
-float hash(float n) { return fract(sin(n * 91.3458) * 47453.5453); }
-
-// One family of orbits: thin concentric rings, each carrying a short comet-like
-// streak whose angular speed rises towards the well (roughly Keplerian).
-float orbits(float r, float a, float density, float speed, float seed, float px) {
-  float x = r * density;
-  float k = floor(x);
-  float d = abs(fract(x) - 0.5) / density;          // distance to the ring's centre line
-  float line = smoothstep(px * 1.1, 0.0, d);         // ~1px, anti-aliased
-  float h1 = hash(k + seed), h2 = hash(k * 1.7 + seed + 3.1), h3 = hash(k * 2.3 + seed + 7.7);
-  float rk = (k + 0.5) / density;
-  float omega = speed * (0.35 + 0.3 * h3) / pow(rk + 0.04, 1.5);
-  float u = fract(a / TAU + h1 - u_time * omega * 0.02);
-  float len = 0.06 + 0.32 * h2;                      // streak length, as a share of the orbit
-  float trail = (u / len) * (u / len) * smoothstep(len, len - 0.004, u); // bright head, fading tail
-  return line * trail * step(0.35, h3);              // leave some orbits empty
+vec4 hash4(vec2 p) {
+  vec4 q = vec4(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)),
+                dot(p, vec2(419.2, 371.9)), dot(p, vec2(97.3, 251.1)));
+  return fract(sin(q) * 43758.5453);
 }
 
 void main() {
-  float scale = min(u_res.x, u_res.y);
-  float px = 1.0 / scale;
-  vec2 p = (gl_FragCoord.xy - u_center) / scale;
-  p -= u_bend * 0.03 * exp(-dot(p, p) * 3.0);        // pointer gently drags the well
-  p.y *= 1.18;                                       // slight tilt, so the disc has depth
+  vec2 H = u_half;
+  vec2 p = gl_FragCoord.xy - u_center - u_bend * vec2(18.0, -12.0) * u_dpr;
+  vec2 e = p / H;                                   // 1.0 ~ the outline of the mass
+  float re = length(e);
+  float rs = pow(pow(abs(e.x), 4.0) + pow(abs(e.y), 4.0), 0.25); // squircle: matches the text block
 
-  float r = length(p);
-  // Lensing: orbits near the well are wound around it.
-  float a = atan(p.y, p.x) + 0.12 / (r + 0.05);
+  // Influence of the mass: strong at its outline, gone a few widths away.
+  float near = exp(-max(re - 0.85, 0.0) * 1.7);
 
-  float streaks = orbits(r, a, 62.0, 1.0, 0.0, px) + 0.7 * orbits(r, a, 131.0, 1.25, 17.0, px);
+  // Orbit: rotate the sampling position around the mass, faster close in.
+  float theta = -u_time * 0.16 * near * near;
+  float c = cos(theta), s = sin(theta);
+  vec2 eo = mat2(c, s, -s, c) * e;
+  eo *= 1.0 - 0.22 * near;                          // lensing: magnify the field near the mass
+  vec2 sp = eo * H / u_dpr;                         // sample position, CSS pixels
 
-  float horizon = 0.105;
-  float env = smoothstep(horizon, horizon + 0.03, r) * exp(-(r - horizon) * 3.4);
-  float photon = exp(-pow((r - horizon - 0.012) / 0.0035, 2.0)) * 0.55; // thin bright ring
-  float halo = smoothstep(horizon, horizon + 0.02, r) * exp(-(r - horizon) * 9.0) * 0.07;
+  vec2 tng = normalize(H * vec2(-eo.y, eo.x) + 1e-4); // direction of flow
+  vec2 nrm = vec2(-tng.y, tng.x);
+  float stretch = 1.0 + 9.0 * near * near * near;   // stars become streaks near the mass
 
-  float light = streaks * env * 0.85 + photon + halo;
-  // Lavender at the ring, deepening to violet outwards; streaks are tinted, never white.
-  vec3 tint = mix(u_lav, u_vio, smoothstep(0.11, 0.3, r)) * vec3(0.95, 0.85, 1.05);
-  vec3 col = u_bg + tint * light;
+  const float G = 22.0;                             // star grid, CSS pixels
+  vec2 cell = floor(sp / G);
+  vec3 col = vec3(0.0);
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 id = cell + vec2(float(i), float(j));
+      vec4 h = hash4(id);
+      if (h.z < 0.5) continue;                      // about half the cells hold a star
+      vec2 dv = sp - (id + h.xy) * G;
+      float along = dot(dv, tng) / stretch;
+      float across = dot(dv, nrm);
+      float d = length(vec2(along, across));
+      float size = 0.55 + 0.8 * h.w;
+      float twinkle = 0.75 + 0.25 * sin(u_time * (0.6 + 1.4 * h.x) + h.y * 40.0);
+      float b = smoothstep(size * 1.6, 0.0, d) * (0.25 + 0.75 * h.w * h.w) * twinkle * (1.0 + 1.6 * near * near);
+      col += mix(u_vio, mix(u_lav, vec3(0.95, 0.93, 1.0), 0.45), h.x) * b;
+    }
+  }
+
+  // The mass itself stays quiet so the headline reads.
+  float hide = mix(0.12, 1.0, smoothstep(0.7, 1.05, rs));
+  col *= hide;
 
   // Radial vignette so every edge settles back to the page background.
-  vec2 e = gl_FragCoord.xy / u_res - 0.5;
-  float vig = smoothstep(0.78, 0.3, length(e * vec2(1.0, 1.25)));
-  gl_FragColor = vec4(mix(u_bg, col, vig), 1.0);
+  vec2 v = gl_FragCoord.xy / u_res - 0.5;
+  float vig = smoothstep(0.8, 0.3, length(v * vec2(1.0, 1.3)));
+  gl_FragColor = vec4(u_bg + col * vig, 1.0);
 }
 `
 
+interface Frame {
+  time: number
+  cx: number
+  cy: number
+  hx: number
+  hy: number
+  bx: number
+  by: number
+}
+
 interface Renderer {
-  resize(w: number, h: number): void
-  draw(time: number, cx: number, cy: number, bx: number, by: number): void
+  resize(w: number, h: number, dpr: number): void
+  draw(f: Frame): void
   dispose(): void
 }
 
@@ -124,21 +147,22 @@ function createWebGL(canvas: HTMLCanvasElement): Renderer | null {
   gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
 
   const u = (name: string) => gl.getUniformLocation(prog, name)
-  const uRes = u('u_res'), uCenter = u('u_center'), uBend = u('u_bend'), uTime = u('u_time')
+  const uRes = u('u_res'), uCenter = u('u_center'), uHalf = u('u_half'), uBend = u('u_bend'), uDpr = u('u_dpr'), uTime = u('u_time')
   gl.uniform3fv(u('u_bg'), BG)
   gl.uniform3fv(u('u_lav'), LAVENDER)
   gl.uniform3fv(u('u_vio'), VIOLET)
 
   return {
-    resize(w, h) {
+    resize(w, h, dpr) {
       gl.viewport(0, 0, w, h)
       gl.uniform2f(uRes, w, h)
+      gl.uniform1f(uDpr, dpr)
     },
-    draw(time, cx, cy, bx, by) {
-      // WebGL's origin is bottom-left.
-      gl.uniform2f(uCenter, cx, canvas.height - cy)
-      gl.uniform2f(uBend, bx, -by)
-      gl.uniform1f(uTime, time)
+    draw(f) {
+      gl.uniform2f(uCenter, f.cx, canvas.height - f.cy) // WebGL's origin is bottom-left
+      gl.uniform2f(uHalf, f.hx, f.hy)
+      gl.uniform2f(uBend, f.bx, f.by)
+      gl.uniform1f(uTime, f.time)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
     },
     dispose() {
@@ -150,16 +174,14 @@ function createWebGL(canvas: HTMLCanvasElement): Renderer | null {
   }
 }
 
-/** Fallback: faint particles on precessing elliptical orbits, leaving short trails. */
+/** Fallback: faint particles orbiting the mass on ellipses, leaving short trails. */
 function createCanvas2D(canvas: HTMLCanvasElement): Renderer | null {
   const ctx = canvas.getContext('2d', { alpha: false })
   if (!ctx) return null
   const bg = `rgb(${BG.map((c) => Math.round(c * 255)).join(',')})`
-  const stars = Array.from({ length: 140 }, () => ({
-    r: 0.14 + Math.random() * 0.5,
+  const stars = Array.from({ length: 160 }, () => ({
+    r: 1.05 + Math.random() * 1.6, // orbit size, in multiples of the mass's half-size
     a: Math.random() * Math.PI * 2,
-    e: 0.55 + Math.random() * 0.35, // ellipse squash
-    tilt: Math.random() * Math.PI,
     hue: Math.random() < 0.5 ? '201,182,242' : '155,124,232',
   }))
   let w = 1, h = 1, last = -1
@@ -170,26 +192,21 @@ function createCanvas2D(canvas: HTMLCanvasElement): Renderer | null {
       ctx.fillStyle = bg
       ctx.fillRect(0, 0, w, h)
     },
-    draw(time, cx, cy, bx, by) {
-      const dt = last < 0 ? 0 : Math.min(0.05, time - last)
-      last = time
-      ctx.fillStyle = 'rgba(16,16,20,0.12)' // trail fade
+    draw(f) {
+      const dt = last < 0 ? 0 : Math.min(0.05, f.time - last)
+      last = f.time
+      ctx.fillStyle = 'rgba(16,16,20,0.14)' // trail fade
       ctx.fillRect(0, 0, w, h)
-      const s = Math.min(w, h)
-      const ox = cx + bx * s * 0.03, oy = cy + by * s * 0.03
+      const ox = f.cx + f.bx * 18, oy = f.cy + f.by * 12
       ctx.lineCap = 'round'
+      ctx.lineWidth = 1.2
       for (const st of stars) {
         const prev = st.a
-        st.a += dt * 0.35 / (st.r * st.r * 6) // faster near the well
-        const pt = (ang: number) => {
-          const x = Math.cos(ang) * st.r * s, y = Math.sin(ang) * st.r * s * st.e
-          return [ox + x * Math.cos(st.tilt) - y * Math.sin(st.tilt), oy + x * Math.sin(st.tilt) + y * Math.cos(st.tilt)] as const
-        }
+        st.a -= (dt * 0.45) / (st.r * st.r)
+        const pt = (ang: number) => [ox + Math.cos(ang) * st.r * f.hx, oy + Math.sin(ang) * st.r * f.hy] as const
         const [x0, y0] = pt(prev), [x1, y1] = pt(st.a)
-        const d = Math.hypot(x1 - ox, y1 - oy) / s
-        const fade = Math.min(1, Math.max(0, (d - 0.1) / 0.12)) * Math.max(0, 1 - d * 1.4)
-        ctx.strokeStyle = `rgba(${st.hue},${(0.35 * fade).toFixed(3)})`
-        ctx.lineWidth = Math.max(1, s / 900)
+        const fade = Math.max(0, 1 - (st.r - 1.05) / 1.6)
+        ctx.strokeStyle = `rgba(${st.hue},${(0.45 * fade).toFixed(3)})`
         ctx.beginPath()
         ctx.moveTo(x0, y0)
         ctx.lineTo(x1, y1)
@@ -222,40 +239,59 @@ export function HeroGravityBackground({ anchorRef }: { anchorRef: RefObject<HTML
       if (!renderer) return
 
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      const pace = reduced ? 0.33 : 1
       const small = window.matchMedia('(pointer: coarse), (max-width: 767px)').matches
       const dpr = Math.min(window.devicePixelRatio || 1, small ? 1.5 : 2)
 
-      let center = { x: 0, y: 0 }
-      const bend = { x: 0, y: 0 }, target = { x: 0, y: 0 }
-      let raf = 0, visible = true, start = performance.now(), frozenAt = 0
+      const f: Frame = { time: 0, cx: 0, cy: 0, hx: 1, hy: 1, bx: 0, by: 0 }
+      const target = { x: 0, y: 0 }
+      let raf = 0, visible = true, last = 0
 
       const measure = () => {
         const rect = canvas.getBoundingClientRect()
         canvas.width = Math.max(1, Math.round(rect.width * dpr))
         canvas.height = Math.max(1, Math.round(rect.height * dpr))
-        renderer.resize(canvas.width, canvas.height)
-        const a = anchorRef.current?.getBoundingClientRect()
-        center = a
-          ? { x: (a.left + a.width * 0.42 - rect.left) * dpr, y: (a.top + a.height / 2 - rect.top) * dpr }
-          : { x: canvas.width / 2, y: canvas.height / 2 }
+        renderer.resize(canvas.width, canvas.height, dpr)
+        // Measure the text itself, not the (full-width) heading box.
+        const el = anchorRef.current
+        let a: DOMRect | undefined
+        if (el) {
+          const range = document.createRange()
+          range.selectNodeContents(el)
+          a = range.getBoundingClientRect()
+        }
+        if (a) {
+          // The mass hugs the headline's actual text, with a little breathing room.
+          f.cx = (a.left + a.width / 2 - rect.left) * dpr
+          f.cy = (a.top + a.height / 2 - rect.top) * dpr
+          f.hx = (a.width / 2 + 28) * dpr
+          f.hy = (a.height / 2 + 22) * dpr
+        } else {
+          f.cx = canvas.width / 2
+          f.cy = canvas.height / 2
+          f.hx = canvas.width / 4
+          f.hy = canvas.height / 8
+        }
       }
 
       const frame = (now: number) => {
-        bend.x += (target.x - bend.x) * 0.04 // smooth lerp towards the pointer
-        bend.y += (target.y - bend.y) * 0.04
-        renderer.draw((now - start) / 1000, center.x, center.y, bend.x, bend.y)
+        const dt = last ? Math.min(0.1, (now - last) / 1000) : 0
+        last = now
+        f.time += dt * pace
+        f.bx += (target.x - f.bx) * 0.05 // smooth lerp towards the pointer
+        f.by += (target.y - f.by) * 0.05
+        renderer.draw(f)
         raf = requestAnimationFrame(frame)
       }
       const play = () => {
-        if (reduced || raf || !visible || document.hidden) return
-        start = performance.now() - frozenAt * 1000
+        if (raf || !visible || document.hidden) return
+        last = 0
         raf = requestAnimationFrame(frame)
       }
       const pause = () => {
         if (!raf) return
         cancelAnimationFrame(raf)
         raf = 0
-        frozenAt = (performance.now() - start) / 1000
       }
 
       const onPointer = (e: PointerEvent) => {
@@ -271,11 +307,11 @@ export function HeroGravityBackground({ anchorRef }: { anchorRef: RefObject<HTML
       })
       const ro = new ResizeObserver(() => {
         measure()
-        if (reduced || !raf) renderer.draw(frozenAt || 8, center.x, center.y, bend.x, bend.y)
+        renderer.draw(f)
       })
 
       measure()
-      renderer.draw(reduced ? 8 : 0, center.x, center.y, 0, 0) // first (or only) frame
+      renderer.draw(f)
       canvas.style.opacity = '1' // CSS transition fades it in over 600ms
       io.observe(canvas)
       ro.observe(canvas)
