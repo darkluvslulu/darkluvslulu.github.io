@@ -2,7 +2,7 @@ import { Reveal } from '../ui/Reveal'
 
 export function Introduction() {
   return (
-    <section aria-labelledby="intro-title" className="border-t border-line">
+    <section aria-labelledby="intro-title">
       <div className="container-page grid gap-10 py-(--spacing-section) md:grid-cols-12">
         <Reveal className="md:col-span-5">
           <p className="eyebrow">Who we are</p>

@@ -48,7 +48,7 @@ export default function AboutPage() {
         title="One group. Many directions."
         intro="ROZE Group is the independent parent behind a small portfolio of ventures across technology, security, productivity, community, gaming and entertainment."
       />
-      <section className="border-t border-line">
+      <section>
         <div className="container-page py-(--spacing-section)">
           <div className="divide-y divide-line border-y border-line">
             {blocks.map((b) => (
