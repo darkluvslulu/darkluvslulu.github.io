@@ -2,6 +2,7 @@ import { Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { MotionConfig, motion } from 'framer-motion'
 import { Header } from '../navigation/Header'
 import { Footer } from '../navigation/Footer'
+import { Snowfall } from './Snowfall'
 import { ease } from '../../lib/motion'
 
 export function RootLayout() {
@@ -15,6 +16,7 @@ export function RootLayout() {
         Skip to content
       </a>
       <Header />
+      <Snowfall />
       <motion.main
         id="main"
         tabIndex={-1}
