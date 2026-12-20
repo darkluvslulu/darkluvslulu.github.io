@@ -1,0 +1,87 @@
+# ROZE Group — website
+
+*A different way forward.*
+
+Static corporate website for ROZE Group and its ventures (TEMPO, MATTER, LUAV, SORA, FAULTLINE, LUMORA).
+React + TypeScript + Vite + Tailwind CSS v4 + React Router + Framer Motion, deployed to GitHub Pages.
+No backend, database or paid hosting.
+
+## Local development
+
+Requires Node.js ≥ 22.18 (Node 24 LTS recommended — the build script reads a `.ts` file with Node's built-in type stripping).
+
+```sh
+npm ci
+npm run dev        # http://localhost:5173/roze-group/
+```
+
+| Script | Purpose |
+| --- | --- |
+| `npm run dev` | Dev server with hot reload |
+| `npm run typecheck` | Strict TypeScript check |
+| `npm run lint` | ESLint |
+| `npm run build` | Typecheck, production build, then `scripts/postbuild.mjs` |
+| `npm run preview` | Serve `dist/` locally to test the production build |
+
+## Project structure
+
+```
+src/
+  components/
+    layout/      RootLayout, Page (metadata), PageHero, LegalPage
+    navigation/  Header (sticky + accessible mobile menu), Footer
+    sections/    Homepage sections, ContactForm
+    ventures/    VentureCard, VentureRow, VentureMark (per-venture artwork)
+    ui/          Wordmark, Button, Reveal, SectionHeading, Field, StatusBadge
+  data/          ventures.ts (all venture content), meta.ts (titles/descriptions), site.ts
+  lib/           metadata hook, motion presets, contact validation, button styles
+  pages/         One file per route
+  styles/        global.css — design tokens (@theme) and base styles
+scripts/postbuild.mjs   Per-route HTML, 404.html, CSP, robots.txt, sitemap.xml
+```
+
+Venture content lives in `src/data/ventures.ts`. Every venture page renders from that data through one layout
+(`pages/VenturePage.tsx`) in the venture's own palette. Only add `links` once an official URL is public, and keep
+claims factual — no release dates or features that have not been announced.
+
+## Routing on GitHub Pages
+
+The app uses clean URLs (`/ventures/luav`). GitHub Pages has no SPA rewrites, so `postbuild.mjs` writes a real
+`index.html` for every route in `src/data/meta.ts` (e.g. `dist/ventures/luav/index.html`) with that page's title,
+description and canonical URL baked in. Direct visits and refreshes return HTTP 200. Any other URL is served
+`404.html`, which boots the app and shows the custom 404 page. **When you add a route, add it to `meta.ts` too.**
+
+## GitHub repository configuration
+
+1. Create a repository named `roze-group` and push this project to `main`.
+2. **Settings → Pages → Build and deployment → Source: GitHub Actions.**
+3. Push to `main` (or run the workflow manually). `.github/workflows/deploy.yml` typechecks, lints, builds and deploys.
+4. The site appears at `https://<owner>.github.io/roze-group/`.
+
+The workflow takes the base path and public URL from `actions/configure-pages`, so canonical URLs, Open Graph
+tags and `sitemap.xml` use the real address automatically. A different repository name or a custom domain
+(Settings → Pages → Custom domain) needs no code change. For local builds, `vite.config.ts` defaults the base to
+`/roze-group/`; override with `BASE_PATH=/ npm run build`.
+
+### Optional configuration (repository *variables*, not secrets — they are public in the built site)
+
+| Variable | Effect |
+| --- | --- |
+| `VITE_CONTACT_ENDPOINT` | Contact form POSTs JSON `{name,email,subject,message}` here and reports the real result. Any form service that accepts JSON and allows CORS works. |
+| `VITE_CONTACT_EMAIL` | Without an endpoint, the form validates and opens the visitor's email app addressed here. |
+
+With neither set, the contact form is shown **disabled** with a notice that online enquiries are not open. It never
+claims a message was sent. No official ROZE email address is included in this repository. See `.env.example`.
+
+## Security
+
+- No cookies, analytics or third-party scripts. Fonts are self-hosted via `@fontsource-variable`.
+- A Content-Security-Policy `<meta>` tag is added to production HTML (GitHub Pages cannot set response headers;
+  `frame-ancestors` and HSTS therefore cannot be configured there — use a CDN in front if those are required).
+- `.env*` files are git-ignored. Nothing secret is needed to build.
+
+## Known limitations
+
+- No product screenshots exist yet; venture pages show abstract identity artwork and say so.
+- No social or GitHub links are listed, because none have been verified.
+- Legal pages are sensible defaults, not legal advice — have them reviewed before relying on them.

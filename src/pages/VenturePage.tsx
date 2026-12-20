@@ -1,0 +1,121 @@
+import { Link, useParams } from 'react-router'
+import { ArrowLeft } from 'lucide-react'
+import { motion } from 'framer-motion'
+import { Page } from '../components/layout/Page'
+import { VentureMark } from '../components/ventures/VentureMark'
+import { VentureCard } from '../components/ventures/VentureCard'
+import { Reveal } from '../components/ui/Reveal'
+import { StatusBadge } from '../components/ui/StatusBadge'
+import { getVenture, ventures } from '../data/ventures'
+import { fadeUp, stagger } from '../lib/motion'
+import NotFoundPage from './NotFoundPage'
+
+/** Single layout for every venture, rendered in that venture's own palette. */
+export default function VenturePage() {
+  const { slug } = useParams()
+  const v = getVenture(slug)
+  if (!v) return <NotFoundPage />
+  const t = v.theme
+  const related = v.related.map((s) => getVenture(s)).filter((x) => x !== undefined)
+
+  return (
+    <Page>
+      <article style={{ background: t.bg, color: t.fg }}>
+        <header className="relative overflow-hidden">
+          <VentureMark theme={t} className="pointer-events-none absolute inset-0 size-full opacity-60" />
+          <div className="absolute inset-0" style={{ background: `linear-gradient(to bottom, ${t.bg}66, ${t.bg})` }} />
+          <motion.div className="container-page relative pt-32 pb-20 md:pt-44 md:pb-28" variants={stagger} initial="hidden" animate="show">
+            <motion.div variants={fadeUp}>
+              <Link to="/ventures" className="group inline-flex min-h-11 items-center gap-2 text-sm" style={{ color: t.muted }}>
+                <ArrowLeft aria-hidden="true" className="size-4 transition-transform group-hover:-translate-x-1" strokeWidth={1.5} />
+                All ventures
+              </Link>
+            </motion.div>
+            <motion.p variants={fadeUp} className="mt-10 text-xs font-medium uppercase tracking-[0.18em]" style={{ color: t.accent }}>
+              {v.category}
+            </motion.p>
+            <motion.h1 variants={fadeUp} className="mt-5 font-display text-display font-semibold tracking-[0.08em]" style={{ color: t.fg }}>
+              {v.name}
+            </motion.h1>
+            <motion.p variants={fadeUp} className="mt-6 max-w-2xl text-lead" style={{ color: t.muted }}>
+              {v.positioning}
+            </motion.p>
+          </motion.div>
+        </header>
+
+        <section className="container-page grid gap-14 border-t py-20 md:grid-cols-12 md:py-28" style={{ borderColor: `${t.fg}14` }}>
+          <Reveal className="space-y-6 text-lead md:col-span-7">
+            <h2 className="sr-only">Overview</h2>
+            {v.description.map((p) => (
+              <p key={p} style={{ color: t.fg }}>{p}</p>
+            ))}
+          </Reveal>
+          <Reveal className="md:col-span-4 md:col-start-9" delay={0.1}>
+            <dl className="divide-y rounded-card border" style={{ borderColor: `${t.fg}1f`, background: t.surface }}>
+              <div className="p-6">
+                <dt className="text-xs uppercase tracking-[0.16em]" style={{ color: t.muted }}>Status</dt>
+                <dd className="mt-3"><StatusBadge status={v.status} accent={t.accent} /></dd>
+                <dd className="mt-3 text-sm" style={{ color: t.muted }}>{v.statusNote}</dd>
+              </div>
+              <div className="p-6" style={{ borderColor: `${t.fg}1f` }}>
+                <dt className="text-xs uppercase tracking-[0.16em]" style={{ color: t.muted }}>Links</dt>
+                <dd className="mt-3 text-sm" style={{ color: t.muted }}>
+                  {v.links.length === 0 ? (
+                    'No public links yet.'
+                  ) : (
+                    <ul className="space-y-2">
+                      {v.links.map((l) => (
+                        <li key={l.href}><a href={l.href} rel="noopener noreferrer" target="_blank" className="link-underline" style={{ color: t.fg }}>{l.label}</a></li>
+                      ))}
+                    </ul>
+                  )}
+                </dd>
+              </div>
+            </dl>
+          </Reveal>
+        </section>
+
+        <section className="container-page border-t py-20 md:py-28" style={{ borderColor: `${t.fg}14` }} aria-labelledby="focus-title">
+          <Reveal>
+            <h2 id="focus-title" className="text-title" style={{ color: t.fg }}>Areas of focus</h2>
+            <p className="mt-4 max-w-xl" style={{ color: t.muted }}>
+              The direction this venture is working towards — not a list of released features.
+            </p>
+          </Reveal>
+          <ul className="mt-12 grid gap-px overflow-hidden rounded-card sm:grid-cols-2" style={{ background: `${t.fg}1a` }}>
+            {v.focus.map((f, i) => (
+              <Reveal as="li" key={f} delay={i * 0.05} className="flex items-start gap-5 p-7 md:p-9" style={{ background: t.bg }}>
+                <span className="text-xs tabular-nums" style={{ color: t.accent }}>{String(i + 1).padStart(2, '0')}</span>
+                <span className="text-lg" style={{ color: t.fg }}>{f}</span>
+              </Reveal>
+            ))}
+          </ul>
+        </section>
+
+        <section className="container-page border-t py-20 md:py-28" style={{ borderColor: `${t.fg}14` }} aria-labelledby="imagery-title">
+          <Reveal>
+            <h2 id="imagery-title" className="text-title" style={{ color: t.fg }}>Product imagery</h2>
+            <p className="mt-4 max-w-xl" style={{ color: t.muted }}>
+              Screenshots will be published here once {v.name} is ready to be shown. The artwork on this page is an abstract identity study, not the product.
+            </p>
+          </Reveal>
+        </section>
+      </article>
+
+      <section className="bg-bg-2" aria-labelledby="related-title">
+        <div className="container-page py-(--spacing-section)">
+          <p className="eyebrow">Also from ROZE</p>
+          <h2 id="related-title" className="mt-5 text-title">Related ventures</h2>
+          <ul className="mt-12 grid gap-5 md:grid-cols-2">
+            {related.map((r) => (
+              <li key={r.slug}><VentureCard venture={r} /></li>
+            ))}
+          </ul>
+          <p className="mt-12 text-sm text-fg-muted">
+            {ventures.length} ventures in total. <Link to="/ventures" className="link-underline text-fg">See the full portfolio</Link>.
+          </p>
+        </div>
+      </section>
+    </Page>
+  )
+}
