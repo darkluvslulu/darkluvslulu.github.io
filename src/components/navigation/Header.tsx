@@ -69,7 +69,14 @@ export function Header() {
       }`}
     >
       <div className="container-page flex h-16 items-center justify-between md:h-20">
-        <Link to="/" className="relative z-10 -m-2 p-2 text-lg" aria-label="ROZE Group — home">
+        <Link to="/" className="group relative z-10 -m-2 flex items-center gap-3 p-2 text-lg" aria-label="ROZE Group — home">
+          <img
+            src={`${import.meta.env.BASE_URL}brand/roze-mark.webp`}
+            alt=""
+            width={175}
+            height={192}
+            className="h-8 w-auto transition-transform duration-(--duration-base) ease-(--ease-out-soft) group-hover:-translate-y-px md:h-9"
+          />
           <Wordmark />
         </Link>
 
