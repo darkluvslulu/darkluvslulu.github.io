@@ -1,34 +1,30 @@
 import { motion } from 'framer-motion'
 import { ButtonLink } from '../ui/Button'
-import { fadeUp, stagger } from '../../lib/motion'
+import { ease, fadeUp, stagger } from '../../lib/motion'
 
-/** Static architectural line work — a single quiet gesture, no looping animation. */
-function Geometry() {
+/** The ROZE R mark, large and faint, as a quiet backdrop to the headline.
+ * Shown from 1024px up, sized so it never runs under the headline. */
+function Mark() {
   return (
-    <svg
+    <motion.img
+      src={`${import.meta.env.BASE_URL}brand/roze-mark-large.webp`}
+      alt=""
       aria-hidden="true"
-      viewBox="0 0 800 800"
-      className="pointer-events-none absolute -right-48 top-10 hidden w-[52rem] max-w-none opacity-70 md:block lg:-right-24"
-    >
-      <defs>
-        <linearGradient id="hero-line" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#BCA6C5" stopOpacity="0.55" />
-          <stop offset="1" stopColor="#BCA6C5" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      {Array.from({ length: 9 }, (_, i) => (
-        <path key={i} d={`M${120 + i * 60} 720 V${360 - i * 24} A${220 - i * 8} ${220 - i * 8} 0 0 1 ${560} ${140 + i * 10}`} fill="none" stroke="url(#hero-line)" strokeWidth="1" />
-      ))}
-      <rect x="420" y="300" width="220" height="300" fill="none" stroke="#302C33" />
-      <circle cx="560" cy="140" r="3.5" fill="#BCA6C5" />
-    </svg>
+      width={821}
+      height={900}
+      decoding="async"
+      className="pointer-events-none absolute top-1/2 right-[-4rem] hidden h-[30rem] w-auto -translate-y-[45%] select-none lg:block xl:right-[2%] xl:h-[38rem]"
+      initial={{ opacity: 0, y: 24 }}
+      animate={{ opacity: 0.16, y: 0 }}
+      transition={{ duration: 1.4, ease, delay: 0.3 }}
+    />
   )
 }
 
 export function Hero() {
   return (
     <section className="relative overflow-hidden">
-      <Geometry />
+      <Mark />
       <motion.div
         className="container-page relative flex min-h-[88svh] flex-col justify-end pt-36 pb-20 md:min-h-[92svh] md:pb-28"
         variants={stagger}
