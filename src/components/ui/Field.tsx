@@ -1,7 +1,7 @@
 import type { InputHTMLAttributes, TextareaHTMLAttributes } from 'react'
 
 const control =
-  'mt-2 block w-full rounded-xl border bg-bg px-4 py-3 text-base text-fg placeholder:text-fg-muted/60 transition-colors focus:border-rose focus:outline-none focus-visible:outline-none aria-[invalid=true]:border-[#e0a3a3]'
+  'mt-2 block w-full rounded-xl border bg-bg px-4 py-3 text-base text-fg placeholder:text-fg-muted/60 focus:border-rose focus:outline-none focus-visible:outline-none aria-[invalid=true]:border-[#e0a3a3]'
 
 interface Base {
   label: string

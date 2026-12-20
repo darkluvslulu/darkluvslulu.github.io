@@ -10,10 +10,14 @@ export function VentureCard({ venture, large = false }: { venture: Venture; larg
   return (
     <Link
       to={`/ventures/${venture.slug}`}
-      className="group relative flex h-full flex-col overflow-hidden rounded-card border border-line shadow-card transition-colors duration-(--duration-base) hover:border-rose-2"
+      className="group relative flex h-full flex-col overflow-hidden rounded-card border border-line shadow-card"
       style={{ background: t.bg }}
       aria-label={`${venture.name} — ${venture.category}. View profile`}
     >
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -inset-px z-10 rounded-card border border-rose-2 opacity-0 transition-opacity duration-(--duration-base) group-hover:opacity-100"
+      />
       <div className={`relative overflow-hidden ${large ? 'aspect-[16/10]' : 'aspect-[4/3]'}`}>
         <VentureMark
           theme={t}

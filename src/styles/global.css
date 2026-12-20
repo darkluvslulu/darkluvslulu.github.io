@@ -98,11 +98,19 @@
     @apply font-sans text-eyebrow font-medium uppercase text-rose;
   }
   .link-underline {
-    background-image: linear-gradient(currentColor, currentColor);
-    background-size: 0% 1px;
-    background-position: 0 100%;
-    background-repeat: no-repeat;
-    transition: background-size var(--duration-base) var(--ease-out-soft);
+    position: relative;
   }
-  .link-underline:hover, .link-underline:focus-visible { background-size: 100% 1px; }
+  .link-underline::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 1px;
+    background: currentColor;
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform var(--duration-base) var(--ease-out-soft);
+  }
+  .link-underline:hover::after, .link-underline:focus-visible::after { transform: scaleX(1); }
 }

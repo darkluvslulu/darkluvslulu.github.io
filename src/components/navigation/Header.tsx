@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, m } from 'framer-motion'
 import { Menu, X } from 'lucide-react'
 import { nav } from '../../data/site'
 import { Wordmark } from '../ui/Wordmark'
@@ -63,11 +63,14 @@ export function Header() {
   const solid = scrolled || open
   return (
     <>
-    <header
-      className={`fixed inset-x-0 top-0 z-50 transition-[background-color,border-color] duration-(--duration-base) ${
-        solid ? 'border-b border-line bg-bg/85 backdrop-blur-md' : 'border-b border-transparent'
-      }`}
-    >
+    <header className="fixed inset-x-0 top-0 z-50 isolate">
+      {/* Scrolled state: an opacity fade of a pre-painted layer (compositor-only). */}
+      <div
+        aria-hidden="true"
+        className={`absolute inset-0 -z-10 border-b border-line bg-bg/85 backdrop-blur-md transition-opacity duration-(--duration-base) ${
+          solid ? 'opacity-100' : 'opacity-0'
+        }`}
+      />
       <div className="container-page flex h-16 items-center justify-between md:h-20">
         <Link to="/" className="relative z-10 -m-2 p-2 text-lg" aria-label="ROZE Group — home">
           <Wordmark />
@@ -80,7 +83,7 @@ export function Header() {
                 <NavLink
                   to={item.to}
                   className={({ isActive }) =>
-                    `link-underline py-1 text-sm transition-colors ${isActive ? 'text-fg' : 'text-fg-muted hover:text-fg'}`
+                    `link-underline py-1 text-sm text-fg transition-opacity ${isActive ? 'opacity-100' : 'opacity-65 hover:opacity-100'}`
                   }
                 >
                   {item.label}
@@ -113,7 +116,7 @@ export function Header() {
       {/* Rendered outside <header>: its backdrop-filter would otherwise become the containing block of this fixed panel. */}
       <AnimatePresence>
         {open && (
-          <motion.div
+          <m.div
             id="mobile-menu"
             ref={panelRef}
             className="fixed inset-x-0 top-16 bottom-0 z-40 overflow-y-auto bg-bg md:hidden"
@@ -125,7 +128,7 @@ export function Header() {
             <nav aria-label="Mobile" className="container-page flex h-full flex-col justify-between pt-10 pb-12">
               <ul className="flex flex-col">
                 {[{ to: '/', label: 'Home' }, ...nav].map((item, i) => (
-                  <motion.li
+                  <m.li
                     key={item.to}
                     initial={{ opacity: 0, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -141,12 +144,12 @@ export function Header() {
                     >
                       {item.label}
                     </NavLink>
-                  </motion.li>
+                  </m.li>
                 ))}
               </ul>
               <p className="text-sm text-fg-muted">A different way forward.</p>
             </nav>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
     </>

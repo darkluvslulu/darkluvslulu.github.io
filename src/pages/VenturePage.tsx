@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router'
 import { ArrowLeft } from 'lucide-react'
-import { motion } from 'framer-motion'
+import { m } from 'framer-motion'
+import { isFirstPaint } from '../lib/firstPaint'
 import { Page } from '../components/layout/Page'
 import { VentureMark } from '../components/ventures/VentureMark'
 import { VentureCard } from '../components/ventures/VentureCard'
@@ -24,23 +25,23 @@ export default function VenturePage() {
         <header className="relative overflow-hidden">
           <VentureMark theme={t} className="pointer-events-none absolute inset-0 size-full opacity-60" />
           <div className="absolute inset-0" style={{ background: `linear-gradient(to bottom, ${t.bg}66, ${t.bg})` }} />
-          <motion.div className="container-page relative pt-32 pb-20 md:pt-44 md:pb-28" variants={stagger} initial="hidden" animate="show">
-            <motion.div variants={fadeUp}>
+          <m.div className="container-page relative pt-32 pb-20 md:pt-44 md:pb-28" variants={stagger} initial={isFirstPaint() ? false : 'hidden'} animate="show">
+            <m.div variants={fadeUp}>
               <Link to="/ventures" className="group inline-flex min-h-11 items-center gap-2 text-sm" style={{ color: t.muted }}>
                 <ArrowLeft aria-hidden="true" className="size-4 transition-transform group-hover:-translate-x-1" strokeWidth={1.5} />
                 All ventures
               </Link>
-            </motion.div>
-            <motion.p variants={fadeUp} className="mt-10 text-xs font-medium uppercase tracking-[0.18em]" style={{ color: t.accent }}>
+            </m.div>
+            <m.p variants={fadeUp} className="mt-10 text-xs font-medium uppercase tracking-[0.18em]" style={{ color: t.accent }}>
               {v.category}
-            </motion.p>
-            <motion.h1 variants={fadeUp} className="mt-5 font-display text-display font-semibold tracking-[0.08em]" style={{ color: t.fg }}>
+            </m.p>
+            <m.h1 variants={fadeUp} className="mt-5 font-display text-display font-semibold tracking-[0.08em]" style={{ color: t.fg }}>
               {v.name}
-            </motion.h1>
-            <motion.p variants={fadeUp} className="mt-6 max-w-2xl text-lead" style={{ color: t.muted }}>
+            </m.h1>
+            <m.p variants={fadeUp} className="mt-6 max-w-2xl text-lead" style={{ color: t.muted }}>
               {v.positioning}
-            </motion.p>
-          </motion.div>
+            </m.p>
+          </m.div>
         </header>
 
         <section className="container-page grid gap-14 border-t py-20 md:grid-cols-12 md:py-28" style={{ borderColor: `${t.fg}14` }}>
@@ -118,7 +119,7 @@ export default function VenturePage() {
                       alt={img.alt}
                       width={img.width}
                       height={img.height}
-                      loading={i === 0 ? 'eager' : 'lazy'}
+                      loading="lazy"
                       decoding="async"
                       className="h-auto w-full rounded-card border"
                       style={{ borderColor: `${t.fg}1f` }}
