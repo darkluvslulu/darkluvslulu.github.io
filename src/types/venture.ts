@@ -1,4 +1,4 @@
-export type VentureStatus = 'In development' | 'Early research' | 'Concept'
+export type VentureStatus = 'In development' | 'Early research' | 'Concept' | 'Vetted membership'
 
 export interface VentureTheme {
   /** Background of the venture's own surfaces — independent of ROZE's palette. */
