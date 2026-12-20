@@ -101,10 +101,10 @@ void main() {
   col *= smoothstep(-4.0 * u_dpr, 6.0 * u_dpr, sd); // no stars inside the bar itself
   col += mix(u_vio, u_pur, 0.5) * (ring + halo);
 
-  // OLED black at the centre, settling back to the page background at the edges.
-  vec2 v = gl_FragCoord.xy / u_res - 0.5;
-  float vig = smoothstep(0.8, 0.3, length(v * vec2(1.0, 1.3)));
-  gl_FragColor = vec4(mix(u_bg, col, vig), 1.0);
+  // Solid OLED black edge to edge. Only the bottom strip fades, across the full
+  // width, into the next section's background so there is no hard line.
+  float bottom = smoothstep(0.0, 0.14, gl_FragCoord.y / u_res.y);
+  gl_FragColor = vec4(mix(u_bg, col, bottom), 1.0);
 }
 `
 
