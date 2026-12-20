@@ -26,7 +26,7 @@ void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }
 `
 
 const FRAG = `
-precision mediump float;
+precision highp float;
 uniform vec2 u_res;      // canvas size in device pixels
 uniform vec2 u_center;   // gravity well centre in device pixels (origin bottom-left)
 uniform vec2 u_bend;     // pointer-driven bend, roughly -1..1
@@ -35,49 +35,52 @@ uniform vec3 u_bg;
 uniform vec3 u_lav;
 uniform vec3 u_vio;
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+const float TAU = 6.2831853;
+float hash(float n) { return fract(sin(n * 91.3458) * 47453.5453); }
+
+// One family of orbits: thin concentric rings, each carrying a short comet-like
+// streak whose angular speed rises towards the well (roughly Keplerian).
+float orbits(float r, float a, float density, float speed, float seed, float px) {
+  float x = r * density;
+  float k = floor(x);
+  float d = abs(fract(x) - 0.5) / density;          // distance to the ring's centre line
+  float line = smoothstep(px * 1.1, 0.0, d);         // ~1px, anti-aliased
+  float h1 = hash(k + seed), h2 = hash(k * 1.7 + seed + 3.1), h3 = hash(k * 2.3 + seed + 7.7);
+  float rk = (k + 0.5) / density;
+  float omega = speed * (0.35 + 0.3 * h3) / pow(rk + 0.04, 1.5);
+  float u = fract(a / TAU + h1 - u_time * omega * 0.02);
+  float len = 0.06 + 0.32 * h2;                      // streak length, as a share of the orbit
+  float trail = (u / len) * (u / len) * smoothstep(len, len - 0.004, u); // bright head, fading tail
+  return line * trail * step(0.35, h3);              // leave some orbits empty
 }
 
 void main() {
   float scale = min(u_res.x, u_res.y);
-  vec2 frag = gl_FragCoord.xy;
-  vec2 p = (frag - u_center) / scale;
-  p -= u_bend * 0.035 * exp(-dot(p, p) * 2.0);     // pointer gently drags the well
+  float px = 1.0 / scale;
+  vec2 p = (gl_FragCoord.xy - u_center) / scale;
+  p -= u_bend * 0.03 * exp(-dot(p, p) * 3.0);        // pointer gently drags the well
+  p.y *= 1.18;                                       // slight tilt, so the disc has depth
 
   float r = length(p);
-  // Gravitational lensing: pull sample coordinates towards the centre.
-  vec2 q = p * (1.0 + 0.045 / (r * r + 0.02));
-  float rq = length(q);
-  float a = atan(q.y, q.x);
+  // Lensing: orbits near the well are wound around it.
+  float a = atan(p.y, p.x) + 0.12 / (r + 0.05);
 
-  // Differential rotation: inner filaments orbit faster and wind tighter.
-  float t = u_time * 0.06;
-  float swirl = a + 0.9 / (rq + 0.25) + t / (rq + 0.6);
-  // Sample noise on a circle so it wraps cleanly where atan jumps from pi to -pi.
-  float n = noise(vec2(cos(swirl), sin(swirl)) * 1.8 + vec2(rq * 3.0 - t * 0.6, 0.0));
-  float f1 = pow(abs(sin(swirl * 3.0 + n * 2.4 + rq * 7.0)), 24.0);
-  float f2 = pow(abs(sin(swirl * 5.0 - n * 1.8 + rq * 11.0 + 1.3)), 36.0);
-  float filaments = f1 * 0.8 + f2 * 0.5;
+  float streaks = orbits(r, a, 62.0, 1.0, 0.0, px) + 0.7 * orbits(r, a, 131.0, 1.25, 17.0, px);
 
-  // Light lives in a broad ring around the well; the centre stays dark for the headline.
-  float ring = smoothstep(0.10, 0.32, r) * exp(-r * 1.9);
-  float photon = exp(-pow((r - 0.16) * 22.0, 2.0)) * 0.22; // thin photon ring
-  float horizon = smoothstep(0.07, 0.2, r);                 // soft dark core
+  float horizon = 0.105;
+  float env = smoothstep(horizon, horizon + 0.03, r) * exp(-(r - horizon) * 3.4);
+  float photon = exp(-pow((r - horizon - 0.012) / 0.0035, 2.0)) * 0.55; // thin bright ring
+  float halo = smoothstep(horizon, horizon + 0.02, r) * exp(-(r - horizon) * 9.0) * 0.07;
 
-  float light = (filaments * ring * 0.55 + photon) * horizon;
-  vec3 tint = mix(u_vio, u_lav, clamp(n * 0.8 + photon * 2.0, 0.0, 1.0));
+  float light = streaks * env * 0.85 + photon + halo;
+  // Lavender at the ring, deepening to violet outwards; streaks are tinted, never white.
+  vec3 tint = mix(u_lav, u_vio, smoothstep(0.11, 0.3, r)) * vec3(0.95, 0.85, 1.05);
   vec3 col = u_bg + tint * light;
 
   // Radial vignette so every edge settles back to the page background.
-  vec2 e = frag / u_res - 0.5;
-  float vig = smoothstep(0.75, 0.25, length(e * vec2(1.0, 1.25)));
-  col = mix(u_bg, col, vig);
-  gl_FragColor = vec4(col, 1.0);
+  vec2 e = gl_FragCoord.xy / u_res - 0.5;
+  float vig = smoothstep(0.78, 0.3, length(e * vec2(1.0, 1.25)));
+  gl_FragColor = vec4(mix(u_bg, col, vig), 1.0);
 }
 `
 
