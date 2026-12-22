@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
+import { clearPush, pushIsOn, startPush, stopPush } from './push'
 
-// Sounds and pop-up notifications, for as long as the portal is open in a tab.
+// Sounds and pop-up notifications. push.ts adds the ones that arrive while the portal is closed.
 
 interface Settings {
   sound: boolean
@@ -34,11 +35,23 @@ export const permission = (): NotificationPermission | 'unsupported' => ('Notifi
 export async function allowPopups(): Promise<boolean> {
   const allowed = permission() !== 'unsupported' && (await Notification.requestPermission()) === 'granted'
   saveAlerts({ popups: allowed, asked: true })
+  if (allowed) await startPush()
   return allowed
+}
+
+export function stopPopups() {
+  saveAlerts({ popups: false })
+  void stopPush()
+}
+
+/** When the portal opens: keeps this device's address up to date. */
+export function resumePopups() {
+  if (settings.popups && permission() === 'granted') void startPush()
 }
 
 /** Shows a pop-up, unless the person is already looking at the portal. Returns a way to close it. */
 export function popup(title: string, body: string, tag: string, onOpen: () => void): () => void {
+  if (pushIsOn()) return () => void clearPush(tag)
   if (!settings.popups || permission() !== 'granted' || (document.visibilityState === 'visible' && document.hasFocus())) return () => undefined
   try {
     const options: NotificationOptions & { renotify: boolean } = {

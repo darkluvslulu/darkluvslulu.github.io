@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
 import { ArrowUp, Paperclip, X } from 'lucide-react'
 import { explain, supabase, type Channel, type Message, type Profile } from './client'
+import { askBackend } from './backendFunction'
 import { ACCEPT, problemWith, removeFiles, upload, type Media } from './media'
 import { MessageItem } from './MessageItem'
 
@@ -109,6 +110,7 @@ export function ChannelView({ channel, me, profiles }: { channel: Channel; me: P
     if (failed) { setError(explain(failed)); return false }
     atBottom.current = true
     setMessages((current) => merge(current ?? [], [data]))
+    void askBackend({ action: 'message', message_id: data.id }) // tells members who aren't here
     if (body) setDraft((d) => (d.trim() === body ? '' : d))
     return true
   }

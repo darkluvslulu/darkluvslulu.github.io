@@ -87,8 +87,9 @@ Login and chat with admin approval, backed by Supabase. The page is static; the 
 3. Enable the Google provider. In the Google client, add `<site>/staff/` as an authorized redirect URI
    and put its client ID in `src/data/backend.ts`. Set Supabase's Site URL to `<site>/staff/`, then turn on
    **Allow new users to sign up**. Keep **Confirm email** on.
-4. For calls: deploy `supabase/functions/call-token/index.ts` as an Edge Function (live address: `super-api`, set in `src/staff/Call.tsx`) with
-   **Verify JWT** off, and set the secrets `LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`.
+4. For calls and notifications: deploy `supabase/functions/staff/index.ts` as an Edge Function (live
+   address: `super-api`, set in `src/staff/backendFunction.ts`) with **Verify JWT** off. Calls also need the
+   secrets `LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`.
 5. New people have no access until an admin approves them under **Members** in the portal.
 
 ## Security

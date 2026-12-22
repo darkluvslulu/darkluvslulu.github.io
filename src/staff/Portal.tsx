@@ -6,6 +6,7 @@ import { buttonClass } from '../lib/button'
 import { arrivedByEmailLink, explain, isPlaceholderName, supabase, type Profile } from './client'
 import { googleReply } from './google'
 import { LoginForm } from './LoginForm'
+import { signOut, stopPush } from './push'
 import { PasswordForm } from './PasswordForm'
 import { Workspace } from './Workspace'
 
@@ -28,6 +29,7 @@ export default function Portal() {
     // Fires once immediately with the stored session, then on every change.
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
       setSession(next)
+      if (event === 'SIGNED_OUT') void stopPush() // e.g. the login ran out
       if (event === 'PASSWORD_RECOVERY') setNeedsPassword(true)
     })
     return () => data.subscription.unsubscribe()
@@ -74,7 +76,7 @@ function Member({ userId }: { userId: string }) {
       </p>
       <div className="mt-8 flex gap-3">
         {error && <button type="button" className={buttonClass()} onClick={() => setAttempt((n) => n + 1)}>Try again</button>}
-        <button type="button" className={buttonClass('secondary')} onClick={() => void supabase.auth.signOut({ scope: 'local' })}>Sign out</button>
+        <button type="button" className={buttonClass('secondary')} onClick={() => void signOut()}>Sign out</button>
       </div>
     </Card>
   )

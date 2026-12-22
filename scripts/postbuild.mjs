@@ -48,6 +48,8 @@ async function page({ title, description, path }, { hydrate }) {
   const isPublic = path !== null && path !== staffMeta.path
   const head = [`<meta http-equiv="Content-Security-Policy" content="${path === staffMeta.path ? staffCsp : csp}" />`, ...fontPreloads]
   if (path === '/') head.push(heroPreload)
+  // Lets phones add the portal to the home screen, which iPhones require for notifications.
+  if (path === staffMeta.path) head.push(`<link rel="manifest" href="${basePath}staff/app.webmanifest" />`)
   if (!isPublic) head.push('<meta name="robots" content="noindex" />')
   if (siteUrl && isPublic) {
     head.push(`<link rel="canonical" href="${urlFor(path)}" />`, `<meta property="og:url" content="${urlFor(path)}" />`)

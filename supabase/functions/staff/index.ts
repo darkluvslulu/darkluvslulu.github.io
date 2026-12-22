@@ -1,0 +1,212 @@
+// ROZE staff portal: the two jobs a browser can't be trusted with.
+//  1. Hands an approved member a short-lived pass to join a channel's call.
+//  2. Sends notifications to members' devices, also while the portal is closed.
+//
+// Deploy in the Supabase dashboard: Edge Functions -> super-api -> Code. Replace everything in
+// index.ts with this file and deploy. Keep "Verify JWT" OFF: this code checks the member itself,
+// against the same database rules as the chat. A new address must be set in src/staff/backendFunction.ts.
+//
+// Calls need three Edge Function secrets, which must never be put in this repository:
+//   LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET
+// Notifications need nothing: the signing key is made on first use and kept in the database.
+
+declare const Deno: {
+  env: { get(name: string): string | undefined }
+  serve(handler: (req: Request) => Promise<Response>): void
+}
+
+const SUPABASE_URL = 'https://hjuaxrjywnbzbsjlwbzn.supabase.co'
+const PUBLISHABLE_KEY = 'sb_publishable_vluoz4YPx8-Kiupvwu8LIw_ZA6SQgQP' // public by design
+const SITE = 'https://rozegroup.lol'
+
+type Bytes = Uint8Array<ArrayBuffer>
+interface Device { endpoint: string; p256dh: string; auth: string }
+interface Note { title: string; body: string; tag: string; channel: string }
+
+const headers = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Content-Type': 'application/json',
+  'Cache-Control': 'no-store',
+}
+const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers })
+
+const text = new TextEncoder()
+const toBase64url = (bytes: Uint8Array) =>
+  btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+const fromBase64url = (s: string): Bytes =>
+  Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
+const join = (...parts: Uint8Array[]): Bytes => {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0))
+  let at = 0
+  for (const p of parts) { out.set(p, at); at += p.length }
+  return out
+}
+
+async function jwt(alg: 'HS256' | 'ES256', claims: unknown, key: CryptoKey): Promise<string> {
+  const part = (value: unknown) => toBase64url(text.encode(JSON.stringify(value)))
+  const unsigned = `${part({ alg, typ: 'JWT' })}.${part(claims)}`
+  const how = alg === 'HS256' ? 'HMAC' : { name: 'ECDSA', hash: 'SHA-256' }
+  return `${unsigned}.${toBase64url(new Uint8Array(await crypto.subtle.sign(how, key, text.encode(unsigned))))}`
+}
+
+// ---------- Database ----------
+
+/** Full database access, given to every Edge Function by Supabase. Used only for devices and the signing key. */
+function admin(path: string, init: RequestInit = {}): Promise<Response> {
+  let key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+  try {
+    const keys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}') as Record<string, string>
+    key = keys.default ?? Object.values(keys)[0] ?? key
+  } catch { /* the older key is used */ }
+  const auth: Record<string, string> = key.startsWith('sb_') ? {} : { authorization: `Bearer ${key}` }
+  return fetch(`${SUPABASE_URL}/rest/v1/${path}`, { ...init, headers: { apikey: key, 'content-type': 'application/json', ...auth, ...(init.headers as Record<string, string>) } })
+}
+
+async function rowsOf<T>(response: Response): Promise<T[]> {
+  const rows: unknown = response.ok ? await response.json() : null
+  if (!Array.isArray(rows)) throw new Error('database')
+  return rows as T[]
+}
+
+// ---------- Notifications ----------
+
+async function signingKey(): Promise<{ public_key: string; private_key: JsonWebKey }> {
+  const read = async () => (await rowsOf<{ public_key: string; private_key: JsonWebKey }>(await admin('push_key?select=public_key,private_key')))[0]
+  const existing = await read()
+  if (existing) return existing
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
+  const made = {
+    public_key: toBase64url(new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey))),
+    private_key: await crypto.subtle.exportKey('jwk', pair.privateKey),
+  }
+  // If two requests get here at once, both end up with the one that was stored first.
+  await admin('push_key', { method: 'POST', body: JSON.stringify(made), headers: { prefer: 'resolution=ignore-duplicates' } })
+  const stored = await read()
+  if (!stored) throw new Error('key')
+  return stored
+}
+
+async function derive(salt: Bytes, secret: Bytes, info: Bytes, length: number): Promise<Bytes> {
+  const key = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveBits'])
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, key, length * 8))
+}
+
+/** Encrypts for one browser (RFC 8291), so the push service in between can't read it. */
+async function seal(device: Device, message: string): Promise<Bytes> {
+  const theirs = fromBase64url(device.p256dh)
+  const theirKey = await crypto.subtle.importKey('raw', theirs, { name: 'ECDH', namedCurve: 'P-256' }, false, [])
+  const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])
+  const ours = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey))
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: theirKey }, pair.privateKey, 256))
+  const secret = await derive(fromBase64url(device.auth), shared, join(text.encode('WebPush: info\0'), theirs, ours), 32)
+  const salt = crypto.getRandomValues(new Uint8Array(16))
+  const key = await crypto.subtle.importKey('raw', await derive(salt, secret, text.encode('Content-Encoding: aes128gcm\0'), 16), 'AES-GCM', false, ['encrypt'])
+  const iv = await derive(salt, secret, text.encode('Content-Encoding: nonce\0'), 12)
+  const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, join(text.encode(message), new Uint8Array([2])))
+  return join(salt, new Uint8Array([0, 0, 16, 0, ours.length]), ours, new Uint8Array(sealed))
+}
+
+/** Only the browsers' own push services, so a made-up device can't aim this function at other servers. */
+function isPushService(endpoint: string): boolean {
+  try {
+    const { protocol, hostname, port } = new URL(endpoint)
+    return protocol === 'https:' && port === '' &&
+      (hostname === 'fcm.googleapis.com' || /\.(push\.services\.mozilla\.com|notify\.windows\.com|push\.apple\.com)$/.test(hostname))
+  } catch {
+    return false
+  }
+}
+
+async function notify(sender: string, note: Note, seconds: number): Promise<number> {
+  const devices = (await rowsOf<Device>(await admin(
+    `push_devices?select=endpoint,p256dh,auth,profiles!inner(active)&profiles.active=eq.true&user_id=neq.${sender}`,
+  ))).filter((d) => isPushService(d.endpoint))
+  if (devices.length === 0) return 0
+
+  const { public_key, private_key } = await signingKey()
+  const key = await crypto.subtle.importKey('jwk', private_key, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign'])
+  const message = JSON.stringify(note)
+  const results = await Promise.allSettled(devices.map(async (device) => {
+    const claims = { aud: new URL(device.endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: SITE }
+    const sent = await fetch(device.endpoint, {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(10_000),
+      headers: {
+        authorization: `vapid t=${await jwt('ES256', claims, key)}, k=${public_key}`,
+        'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream',
+        ttl: String(seconds), urgency: 'high',
+      },
+      body: await seal(device, message),
+    })
+    // The browser was reset or notifications were switched off there.
+    if (sent.status === 404 || sent.status === 410) await admin(`push_devices?endpoint=eq.${encodeURIComponent(device.endpoint)}`, { method: 'DELETE' })
+    if (!sent.ok) throw new Error(String(sent.status))
+  }))
+  return results.filter((r) => r.status === 'fulfilled').length
+}
+
+// ---------- Requests ----------
+
+const isId = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value)
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers })
+  if (req.method !== 'POST') return reply(405, { error: 'method' })
+  const body = ((await req.json().catch(() => null)) ?? {}) as { action?: unknown; channel_id?: unknown; message_id?: unknown }
+  const action = body.action ?? 'call-pass'
+
+  try {
+    // Act as the caller, so the database decides: is the login real, and what may they see?
+    const as = { headers: { apikey: PUBLISHABLE_KEY, authorization: req.headers.get('authorization') ?? '' } }
+    const read = <T>(path: string) => fetch(`${SUPABASE_URL}/rest/v1/${path}`, as).then((r) => rowsOf<T>(r)).catch((): T[] => [])
+    const who = await fetch(`${SUPABASE_URL}/auth/v1/user`, as)
+    if (!who.ok) return reply(401, { error: 'login' })
+    const { id: user } = (await who.json()) as { id?: unknown }
+    if (!isId(user)) return reply(401, { error: 'login' })
+    const [me] = await read<{ display_name: string }>(`profiles?select=display_name&id=eq.${user}&active=eq.true`)
+    if (!me) return reply(403, { error: 'access' })
+
+    if (action === 'push-key') return reply(200, { key: (await signingKey()).public_key })
+
+    if (action === 'message') {
+      if (!Number.isSafeInteger(body.message_id)) return reply(400, { error: 'message' })
+      const [m] = await read<{ channel_id: string; body: string; media_type: string | null; created_at: string; channels: { name: string } }>(
+        `messages?select=channel_id,body,media_type,created_at,channels(name)&id=eq.${String(body.message_id)}&author_id=eq.${user}`)
+      // Only the author, and only for a new message.
+      if (!m || Date.now() - Date.parse(m.created_at) > 5 * 60_000) return reply(403, { error: 'access' })
+      const words = m.body || (m.media_type?.startsWith('video/') ? 'Sent a video' : 'Sent a picture')
+      const sent = await notify(user, { title: `${me.display_name} in #${m.channels.name}`, body: words.slice(0, 140), tag: `chat-${m.channel_id}`, channel: m.channel_id }, 24 * 3600)
+      return reply(200, { sent })
+    }
+
+    if (!isId(body.channel_id)) return reply(400, { error: 'channel' })
+    const [channel] = await read<{ name: string }>(`channels?select=name&id=eq.${body.channel_id}`)
+    if (!channel) return reply(403, { error: 'access' })
+
+    if (action === 'call-started') {
+      const sent = await notify(user, { title: `${me.display_name} started a call in #${channel.name}`, body: 'Click to open the portal and join.', tag: `call-${body.channel_id}`, channel: body.channel_id }, 60)
+      return reply(200, { sent })
+    }
+
+    if (action !== 'call-pass') return reply(400, { error: 'action' })
+    const url = Deno.env.get('LIVEKIT_URL')?.trim()
+    const apiKey = Deno.env.get('LIVEKIT_API_KEY')?.trim()
+    const secret = Deno.env.get('LIVEKIT_API_SECRET')?.trim()
+    if (!url || !apiKey || !secret) return reply(503, { error: 'not_configured' })
+    const now = Math.floor(Date.now() / 1000)
+    const key = await crypto.subtle.importKey('raw', text.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+    // Only random ids are sent to LiveKit, never names or emails.
+    const token = await jwt('HS256', {
+      iss: apiKey,
+      sub: user,
+      nbf: now - 10,
+      exp: now + 300,
+      video: { room: body.channel_id, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: false },
+    }, key)
+    return reply(200, { url, token })
+  } catch {
+    return reply(502, { error: 'upstream' })
+  }
+})

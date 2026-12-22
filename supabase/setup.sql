@@ -264,6 +264,54 @@ drop policy if exists "staff announce their calls" on realtime.messages;
 create policy "staff announce their calls" on realtime.messages for insert to authenticated
   with check ((select realtime.topic()) = 'calls' and extension = 'presence' and (select private.is_active()));
 
+-- ---------- Notifications while the portal is closed --------------------------
+-- Members can't read these tables at all; only the staff Edge Function can.
+
+create table if not exists public.push_devices (
+  endpoint text primary key check (endpoint ~ '^https://' and length(endpoint) <= 1000),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  p256dh text not null check (length(p256dh) <= 100),
+  auth text not null check (length(auth) <= 40),
+  created_at timestamptz not null default now()
+);
+create index if not exists push_devices_user on public.push_devices (user_id);
+
+-- One signing key, made by the function the first time it is needed.
+create table if not exists public.push_key (
+  only_one boolean primary key default true check (only_one),
+  public_key text not null,
+  private_key jsonb not null
+);
+
+alter table public.push_devices enable row level security;
+alter table public.push_key enable row level security;
+revoke all on public.push_devices, public.push_key from anon, authenticated;
+grant select, delete on public.push_devices to service_role;
+grant select, insert on public.push_key to service_role;
+grant select on public.profiles to service_role;
+
+-- A browser belongs to whoever signed in on it last. Each member keeps their 10 newest devices.
+create or replace function public.save_push_device(device_endpoint text, device_p256dh text, device_auth text)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not private.is_active() then raise exception 'not allowed' using errcode = '42501'; end if;
+  delete from public.push_devices where endpoint = device_endpoint;
+  insert into public.push_devices (endpoint, user_id, p256dh, auth)
+  values (device_endpoint, (select auth.uid()), device_p256dh, device_auth);
+  delete from public.push_devices where user_id = (select auth.uid()) and endpoint not in (
+    select d.endpoint from public.push_devices d where d.user_id = (select auth.uid())
+    order by (d.endpoint = device_endpoint) desc, d.created_at desc limit 10);
+end
+$$;
+
+create or replace function public.forget_push_device(device_endpoint text)
+returns void language sql security definer set search_path = '' as $$
+  delete from public.push_devices where endpoint = device_endpoint and user_id = (select auth.uid());
+$$;
+
+revoke all on function public.save_push_device(text, text, text), public.forget_push_device(text) from public, anon;
+grant execute on function public.save_push_device(text, text, text), public.forget_push_device(text) to authenticated;
+
 -- ---------- Starter channels (only when there are none) ----------------------
 
 insert into public.channels (name, description)

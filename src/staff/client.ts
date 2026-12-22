@@ -35,6 +35,8 @@ type Database = {
     Views: Record<string, never>
     Functions: {
       set_member: { Args: { member: string; new_role: Profile['role']; new_active: boolean }; Returns: undefined }
+      save_push_device: { Args: { device_endpoint: string; device_p256dh: string; device_auth: string }; Returns: undefined }
+      forget_push_device: { Args: { device_endpoint: string }; Returns: undefined }
     }
   }
 }

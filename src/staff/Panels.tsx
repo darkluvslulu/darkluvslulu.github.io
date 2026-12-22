@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { TextField } from '../components/ui/Field'
 import { buttonClass } from '../lib/button'
 import { explain, supabase, type Profile } from './client'
-import { allowPopups, permission, play, saveAlerts, useAlerts } from './alerts'
+import { allowPopups, permission, play, saveAlerts, stopPopups, useAlerts } from './alerts'
 import { Avatar } from './Avatar'
 import { removeFiles, uploadAvatar } from './media'
 import { PasswordForm } from './PasswordForm'
@@ -148,12 +148,12 @@ function AlertSettings() {
         Sounds for calls and messages
       </label>
       <label className={row}>
-        <input type="checkbox" disabled={allowed === 'denied' || allowed === 'unsupported'} checked={popups && allowed === 'granted'} onChange={(e) => { if (e.target.checked) void allowPopups(); else saveAlerts({ popups: false }) }} className={box} />
-        Pop-up notifications when you’re in another tab or app
+        <input type="checkbox" disabled={allowed === 'denied' || allowed === 'unsupported'} checked={popups && allowed === 'granted'} onChange={(e) => { if (e.target.checked) void allowPopups(); else stopPopups() }} className={box} />
+        Notifications when you’re away or the portal is closed
       </label>
       {allowed === 'denied' && <p className="text-sm text-fg-muted">Your browser is blocking these. Allow notifications for this site in its settings, then refresh.</p>}
-      {allowed === 'unsupported' && <p className="text-sm text-fg-muted">This browser doesn’t support them.</p>}
-      <p className="mt-2 text-xs text-fg-muted">Alerts work while the staff portal is open, even in the background.</p>
+      {allowed === 'unsupported' && <p className="text-sm text-fg-muted">This browser doesn’t support notifications here. On an iPhone or iPad, tap Share, then Add to Home Screen, and open ROZE from there.</p>}
+      <p className="mt-2 text-xs text-fg-muted">Sounds need the portal open. Notifications also arrive when it’s closed, until you sign out.</p>
     </fieldset>
   )
 }

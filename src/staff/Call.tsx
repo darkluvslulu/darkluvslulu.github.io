@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { ConnectionError, ConnectionErrorReason, DisconnectReason, Room, RoomEvent, Track, type Participant, type RemoteTrack, type Track as MediaTrack } from 'livekit-client'
 import { Maximize, Mic, MicOff, MonitorUp, PhoneOff, Video, VideoOff } from 'lucide-react'
-import { supabase, type Channel, type Profile } from './client'
+import { askBackend } from './backendFunction'
+import { type Channel, type Profile } from './client'
 import { play } from './alerts'
 import { Avatar } from './Avatar'
 
@@ -20,13 +21,10 @@ const CHANGES = [
   RoomEvent.ActiveSpeakersChanged, RoomEvent.AudioPlaybackStatusChanged, RoomEvent.Reconnecting, RoomEvent.Reconnected,
 ] as const
 
-// The address Supabase gave the call-token function when it was deployed; renaming it there doesn't change this.
-const CALL_FUNCTION = 'super-api'
-
 async function pass(channelId: string): Promise<{ url: string; token: string } | string> {
-  const { data, error } = await supabase.functions.invoke<{ url: string; token: string }>(CALL_FUNCTION, { body: { channel_id: channelId } })
-  if (data) return data
-  const status = error && 'context' in error && error.context instanceof Response ? error.context.status : 0
+  const answer = await askBackend<{ url: string; token: string }>({ channel_id: channelId })
+  if ('data' in answer) return answer.data
+  const { status } = answer
   if (status === 503 || status === 404) return 'Calls aren’t set up yet. Ask an admin.'
   if (status === 401 || status === 403) return 'You don’t have access to this call.'
   return 'Couldn’t start the call. Check your connection and try again.'
