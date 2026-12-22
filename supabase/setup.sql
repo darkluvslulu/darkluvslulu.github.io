@@ -255,6 +255,15 @@ begin
 end
 $$;
 
+-- Who is in a call is shared live between approved members only (the private "calls" topic).
+drop policy if exists "staff see who is in calls" on realtime.messages;
+create policy "staff see who is in calls" on realtime.messages for select to authenticated
+  using ((select realtime.topic()) = 'calls' and extension = 'presence' and (select private.is_active()));
+
+drop policy if exists "staff announce their calls" on realtime.messages;
+create policy "staff announce their calls" on realtime.messages for insert to authenticated
+  with check ((select realtime.topic()) = 'calls' and extension = 'presence' and (select private.is_active()));
+
 -- ---------- Starter channels (only when there are none) ----------------------
 
 insert into public.channels (name, description)

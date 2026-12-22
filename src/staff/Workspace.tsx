@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { Hash, LogOut, Menu, Plus, Users, X } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { Hash, LogOut, Menu, Phone, Plus, Users, X } from 'lucide-react'
 import { TextField } from '../components/ui/Field'
 import { Wordmark } from '../components/ui/Wordmark'
 import { buttonClass } from '../lib/button'
@@ -8,6 +8,10 @@ import { removeFiles } from './media'
 import { Avatar } from './Avatar'
 import { AccountPanel, MembersPanel } from './Panels'
 import { ChannelView } from './ChannelView'
+import { useCalls } from './useCalls'
+
+// The call library is large, so it loads only when someone joins a call.
+const Call = lazy(() => import('./Call'))
 
 type View = { kind: 'channel'; id: string } | { kind: 'members' } | { kind: 'account' } | { kind: 'new-channel' }
 
@@ -21,6 +25,11 @@ export function Workspace({ me }: { me: Profile }) {
   const [menu, setMenu] = useState(false)
   const [error, setError] = useState('')
   const [online, setOnline] = useState(true)
+  const [callId, setCallId] = useState<string>()
+  const [inCall, setInCall] = useState(false)
+  const [callNote, setCallNote] = useState('')
+  const calls = useCalls(me.id, inCall ? callId : undefined)
+  const callChannel = channels?.find((c) => c.id === callId)
   const isAdmin = me.role === 'admin'
   // The refreshed copy, so a new name or picture shows even without live updates.
   const self = profiles.find((p) => p.id === me.id) ?? me
@@ -71,6 +80,11 @@ export function Workspace({ me }: { me: Profile }) {
       setUnread((s) => { const n = new Set(s); n.delete(next.id); return n })
     }
   }
+  const joinCall = (id: string) => {
+    setInCall(false)
+    setCallNote('')
+    setCallId(id)
+  }
   const navClass = (on: boolean) => `${item} ${on ? 'bg-surface text-fg' : 'text-fg-muted hover:bg-surface/60 hover:text-fg'}`
   const waiting = isAdmin ? profiles.filter((p) => !p.active).length : 0
 
@@ -92,6 +106,7 @@ export function Workspace({ me }: { me: Profile }) {
                 <button type="button" aria-current={channel?.id === c.id ? 'page' : undefined} onClick={() => go({ kind: 'channel', id: c.id })} className={navClass(channel?.id === c.id)}>
                   <Hash aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.5} />
                   <span className="truncate">{c.name}</span>
+                  {calls.has(c.id) && <span className="flex shrink-0 items-center gap-1 text-xs text-rose"><Phone aria-hidden="true" className="size-3.5" strokeWidth={1.75} />{calls.get(c.id)?.length}<span className="sr-only"> in a call</span></span>}
                   {unread.has(c.id) && channel?.id !== c.id && <span className="ml-auto size-2 shrink-0 rounded-full bg-rose"><span className="sr-only">New messages</span></span>}
                 </button>
               </li>
@@ -122,16 +137,29 @@ export function Workspace({ me }: { me: Profile }) {
       <main className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 shrink-0 items-center gap-3 border-b border-line px-4 md:px-6">
           <button type="button" aria-label="Open menu" aria-expanded={menu} aria-controls="staff-menu" onClick={() => setMenu(true)} className="-ml-2 grid size-11 shrink-0 place-items-center md:hidden"><Menu className="size-5" strokeWidth={1.5} /></button>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <h1 className="truncate text-base">
               {channel ? `#${channel.name}` : open?.kind === 'members' ? 'Members' : open?.kind === 'account' ? 'Your account' : open?.kind === 'new-channel' ? 'Add a channel' : 'Staff'}
             </h1>
             {channel?.description && <p className="truncate text-xs text-fg-muted">{channel.description}</p>}
           </div>
+          {channel && channel.id !== callId && (
+            <button type="button" onClick={() => joinCall(channel.id)} className={`${buttonClass(calls.has(channel.id) ? 'primary' : 'secondary')} ml-auto shrink-0 !px-4`}>
+              <Phone aria-hidden="true" className="size-4" strokeWidth={1.5} />
+              {calls.has(channel.id) ? `Join call (${calls.get(channel.id)?.length ?? 0})` : <><span className="sr-only sm:not-sr-only">Start call</span></>}
+            </button>
+          )}
           {channel && isAdmin && <DeleteChannel key={channel.id} channel={channel} onError={setError} onDone={() => void refresh()} />}
         </header>
         {!online && <p role="status" className="border-b border-line px-6 py-2 text-xs text-fg-muted">Connecting to live updates…</p>}
         {error && <p role="alert" className="border-b border-line px-6 py-2 text-sm text-[#e8b4b4]">{error}</p>}
+        {callNote && <p role="alert" className="border-b border-line px-6 py-2 text-sm text-[#e8b4b4]">{callNote}</p>}
+        {/* Stays open while moving between channels. */}
+        {callChannel && (
+          <Suspense fallback={<p role="status" className="border-b border-line bg-bg-2 px-6 py-4 text-sm text-fg-muted">Opening the call…</p>}>
+            <Call key={callChannel.id} channel={callChannel} profiles={profiles} onConnected={() => setInCall(true)} onEnd={(note) => { setCallId(undefined); setInCall(false); setCallNote(note) }} />
+          </Suspense>
+        )}
         {channel && <ChannelView key={channel.id} channel={channel} me={me} profiles={profiles} />}
         {open?.kind === 'members' && <MembersPanel me={me} profiles={profiles} onChange={() => void refresh()} />}
         {open?.kind === 'account' && <AccountPanel me={self} onChange={() => void refresh()} />}
@@ -158,7 +186,7 @@ function DeleteChannel({ channel, onDone, onError }: { channel: Channel; onDone:
     onDone()
     await removeFiles(files)
   }
-  return <button type="button" onClick={() => void remove()} className="ml-auto min-h-11 shrink-0 text-xs text-fg-muted hover:text-fg">Delete channel</button>
+  return <button type="button" onClick={() => void remove()} className="min-h-11 shrink-0 text-xs text-fg-muted first-of-type:ml-auto hover:text-fg">Delete<span className="sr-only sm:not-sr-only"> channel</span></button>
 }
 
 function NewChannel({ onDone }: { onDone: (id: string) => Promise<void> }) {
