@@ -44,6 +44,8 @@ export function Footer() {
           <ul className="space-y-3 text-sm">
             <li><Link to="/privacy" className="link-underline text-fg-muted hover:text-fg">Privacy</Link></li>
             <li><Link to="/terms" className="link-underline text-fg-muted hover:text-fg">Terms of use</Link></li>
+            {/* A full page load, not <Link>: the staff portal has its own security policy. */}
+            <li><a href={`${import.meta.env.BASE_URL}staff/`} className="link-underline text-fg-muted hover:text-fg">Staff login</a></li>
           </ul>
         </nav>
       </div>
