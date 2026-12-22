@@ -53,29 +53,18 @@ language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.profiles where id = auth.uid() and active and role = 'admin')
 $$;
 
--- Every new account gets a profile that has NO access until an admin approves it.
--- The one exception is the very first account, which becomes the admin.
-create or replace function private.create_profile(user_id uuid, email text) returns void
-language plpgsql security definer set search_path = '' as $$
-declare
-  wanted   text := coalesce(nullif(btrim(left(split_part(coalesce(email, ''), '@', 1), 30)), ''), 'member');
-  is_first boolean;
-begin
-  lock table public.profiles in share row exclusive mode;
-  is_first := not exists (select 1 from public.profiles);
-  if exists (select 1 from public.profiles where lower(display_name) = lower(wanted)) then
-    wanted := wanted || '-' || left(user_id::text, 8);
-  end if;
-  insert into public.profiles (id, display_name, role, active)
-  values (user_id, wanted, case when is_first then 'admin' else 'staff' end, is_first)
-  on conflict (id) do nothing;
-end
-$$;
+-- Anyone may sign up, so a new account gets a profile with NO access until an admin approves it.
+-- The name is a neutral placeholder: nobody's email or real name is shown to other members.
+drop trigger if exists on_staff_user_created on auth.users;
+drop function if exists private.on_user_created();
+drop function if exists private.create_profile(uuid, text);
 
-create or replace function private.on_user_created() returns trigger
+create or replace function private.on_user_confirmed() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  perform private.create_profile(new.id, new.email);
+  insert into public.profiles (id, display_name)
+  values (new.id, 'member-' || left(replace(gen_random_uuid()::text, '-', ''), 8))
+  on conflict (id) do nothing;
   return new;
 end
 $$;
@@ -91,21 +80,28 @@ $$;
 revoke all on all functions in schema private from public;
 grant execute on function private.is_active(), private.is_admin() to authenticated;
 
-drop trigger if exists on_staff_user_created on auth.users;
-create trigger on_staff_user_created after insert on auth.users
-  for each row execute function private.on_user_created();
+-- Only verified emails count, so junk sign-ups never reach the member list.
+drop trigger if exists on_staff_user_confirmed on auth.users;
+create trigger on_staff_user_confirmed after insert or update of email_confirmed_at on auth.users
+  for each row when (new.email_confirmed_at is not null) execute function private.on_user_confirmed();
 
 drop trigger if exists on_message_updated on public.messages;
 create trigger on_message_updated before update on public.messages
   for each row execute function private.on_message_updated();
 
--- Accounts that already existed before this script ran.
+-- Accounts that already existed before this script ran. On a brand-new project the oldest one
+-- becomes the admin. This happens only here, never through a sign-up.
 do $$
-declare u record;
+declare is_new boolean := not exists (select 1 from public.profiles);
 begin
-  for u in select id, email from auth.users where id not in (select id from public.profiles) order by created_at loop
-    perform private.create_profile(u.id, u.email);
-  end loop;
+  insert into public.profiles (id, display_name)
+  select id, 'member-' || left(replace(gen_random_uuid()::text, '-', ''), 8)
+  from auth.users where email_confirmed_at is not null
+  on conflict (id) do nothing;
+  if is_new then
+    update public.profiles set role = 'admin', active = true
+    where id = (select id from auth.users where email_confirmed_at is not null order by created_at limit 1);
+  end if;
 end
 $$;
 
@@ -146,9 +142,10 @@ drop policy if exists "read profiles" on public.profiles;
 create policy "read profiles" on public.profiles for select to authenticated
   using (id = (select auth.uid()) or (select private.is_active()));
 
+-- Members can rename themselves. Someone still waiting can swap the placeholder for a name, once.
 drop policy if exists "rename self" on public.profiles;
 create policy "rename self" on public.profiles for update to authenticated
-  using (id = (select auth.uid()) and (select private.is_active()))
+  using (id = (select auth.uid()) and ((select private.is_active()) or display_name ~ '^member-[0-9a-f]{8}$'))
   with check (id = (select auth.uid()));
 
 drop policy if exists "read channels" on public.channels;

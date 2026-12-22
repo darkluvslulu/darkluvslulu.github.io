@@ -42,7 +42,7 @@ export function MembersPanel({ me, profiles, onChange }: { me: Profile; profiles
           </li>
         ))}
       </ul>
-      {isAdmin && <p className="mt-6 max-w-prose text-xs text-fg-muted">New accounts are created in the Supabase dashboard (Authentication → Users). They appear here without access until you approve them.</p>}
+      {isAdmin && <p className="mt-6 max-w-prose text-xs text-fg-muted">New people sign up themselves and appear here without access. Names are self-chosen, so check with the person before you approve them.</p>}
     </div>
   )
 }

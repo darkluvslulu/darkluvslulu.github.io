@@ -77,14 +77,16 @@ claims a message was sent. No official ROZE email address is included in this re
 
 ## Staff portal (`/staff`)
 
-Invite-only login and chat, backed by Supabase. The page is static; the database rules in
+Login and chat with admin approval, backed by Supabase. The page is static; the database rules in
 `supabase/setup.sql` decide who can read and write. The URL and publishable key in
 `src/data/backend.ts` are public by design. **Never commit the secret / `service_role` key.**
 
-1. In Supabase, turn off **Allow new users to sign up**.
-2. Run `supabase/setup.sql` in the SQL Editor (safe to run again).
-3. Add people under **Authentication → Users**. The first account becomes the admin; later ones
-   have no access until an admin approves them under **Members** in the portal.
+1. In Supabase, create your own account under **Authentication → Users** first.
+2. Run `supabase/setup.sql` in the SQL Editor (safe to run again). On a new project the oldest
+   account becomes the admin.
+3. Enable the Google provider, set the Site URL to `<site>/staff/`, then turn on
+   **Allow new users to sign up**. Keep **Confirm email** on.
+4. New people have no access until an admin approves them under **Members** in the portal.
 
 ## Security
 

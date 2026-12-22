@@ -36,8 +36,21 @@ type Database = {
 
 // Invite and password-reset links land here with their type in the URL fragment.
 // Read it before the client consumes and clears it.
-const linkType = new URLSearchParams(window.location.hash.slice(1)).get('type')
+const fragment = new URLSearchParams(window.location.hash.slice(1))
+const linkType = fragment.get('type')
 export const arrivedByEmailLink = linkType === 'invite' || linkType === 'recovery'
+
+/** Why a Google sign-in came back without a session, if it did. */
+export const signInError = (() => {
+  const code = fragment.get('error_code') ?? fragment.get('error')
+  if (!code) return ''
+  if (code === 'signup_disabled') return 'New accounts are closed at the moment. Ask an admin.'
+  if (code === 'access_denied') return 'Google sign-in was cancelled.'
+  return 'Google sign-in didn’t work. Please try again.'
+})()
+
+/** The name given to new accounts until their owner picks one. */
+export const isPlaceholderName = (name: string) => /^member-[0-9a-f]{8}$/.test(name)
 
 export const supabase = createClient<Database>(backend.url, backend.publishableKey)
 
