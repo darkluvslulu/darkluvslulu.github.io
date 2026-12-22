@@ -8,6 +8,7 @@ type Streams = ReadonlyMap<string, Stream>
 const NONE: Streams = new Map()
 /** Who is live on Twitch right now, by member id. */
 export const LiveContext = createContext<Streams>(NONE)
+export const useStreams = () => useContext(LiveContext)
 export const useStream = (member: string | undefined) => useContext(LiveContext).get(member ?? '')
 
 export const twitchUrl = (login: string) => `https://www.twitch.tv/${login}`

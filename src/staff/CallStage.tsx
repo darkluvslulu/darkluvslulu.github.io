@@ -4,13 +4,15 @@ import { Maximize, MicOff, MonitorUp, TriangleAlert } from 'lucide-react'
 import type { Profile } from './client'
 import { hueOf } from './looks'
 import { Avatar } from './Avatar'
+import { useStreams, type Stream } from './live'
+import { StreamStill, StreamTile } from './StreamTile'
 import type { Burst } from './useCallSignals'
 
-interface Item { key: string; person: Participant; screen?: MediaTrack }
+interface Item { key: string; person: Participant; screen?: MediaTrack; stream?: Stream }
 
 /** Everyone in the call, as large as fits. One tile can take the stage; a shared screen does so by itself. */
-export function CallStage({ room, people, hands, bursts }: { room: Room; people: ReadonlyMap<string, Profile>; hands: ReadonlySet<string>; bursts: Burst[] }) {
-  // undefined: nothing chosen yet, so a shared screen leads. null: the person asked for the grid.
+export function CallStage({ room, people, hands, bursts, onGrow }: { room: Room; people: ReadonlyMap<string, Profile>; hands: ReadonlySet<string>; bursts: Burst[]; onGrow: (() => void) | undefined }) {
+  // undefined: nothing chosen yet, so a shared screen or a Twitch stream leads. null: the person asked for the grid.
   const [chosen, setChosen] = useState<string | null>()
   const me = room.localParticipant
   const everyone: Participant[] = [me, ...room.remoteParticipants.values()]
@@ -18,24 +20,38 @@ export function CallStage({ room, people, hands, bursts }: { room: Room; people:
     const screen = person.getTrackPublication(Track.Source.ScreenShare)?.track
     return screen ? [{ key: `screen-${person.identity}`, person, screen }] : []
   })
-  const items: Item[] = [...screens, ...everyone.map((person) => ({ key: person.identity, person }))]
-  const lead = items.find((i) => i.key === chosen) ?? (chosen === null ? undefined : screens[0])
+  // A live member's stream is their picture. With their camera on, it gets a tile of its own.
+  const streams = useStreams()
+  const items: Item[] = [...screens, ...everyone.flatMap((person): Item[] => {
+    const tile = { key: person.identity, person }
+    const stream = streams.get(person.identity)
+    if (!stream) return [tile]
+    return person.isCameraEnabled ? [{ key: `live-${person.identity}`, person, stream }, tile] : [{ ...tile, stream }]
+  })]
+  const lead = items.find((i) => i.key === chosen) ?? (chosen === null ? undefined : screens[0] ?? items.find((i) => i.stream && i.person !== me))
 
   const area = useRef<HTMLUListElement>(null)
   const width = useTileWidth(area, items.length, lead !== undefined)
   const tile = (item: Item, size: Size) => {
     const profile = people.get(item.person.identity)
+    // Streamers don't get their own stream played back to them.
+    if (item.stream && size === 'lead' && item.person !== me) {
+      const extras = (hands.has(item.person.identity) ? '✋' : '') + bursts.filter((b) => b.by === item.person.identity).map((b) => b.emoji).join('')
+      return <StreamTile key={item.stream.login} stream={item.stream} name={profile?.display_name ?? 'Member'} speaking={item.person.isSpeaking} muted={!item.person.isMicrophoneEnabled} extras={extras} onGrow={onGrow} onClose={() => setChosen(null)} />
+    }
     return <Tile item={item} profile={profile} own={item.person === me} size={size} hand={!item.screen && hands.has(item.person.identity)} bursts={item.screen ? [] : bursts.filter((b) => b.by === item.person.identity)} onPick={() => setChosen(size === 'lead' ? null : item.key)} />
   }
 
   if (lead) {
     const rest = items.filter((i) => i !== lead)
+    // The others go beside a stream rather than below it: Twitch's player needs the height.
+    const beside = lead.stream !== undefined && lead.person !== me
     return (
-      <div className="relative flex min-h-0 flex-1 flex-col gap-3 px-3 md:px-5">
-        <div className="min-h-0 flex-1">{tile(lead, 'lead')}</div>
+      <div className={`relative flex min-h-0 flex-1 flex-col gap-3 px-3 md:px-5 ${beside ? 'md:flex-row' : ''}`}>
+        <div className="min-h-0 min-w-0 flex-1">{tile(lead, 'lead')}</div>
         {rest.length > 0 && (
-          <ul className="flex h-20 shrink-0 gap-2 overflow-x-auto md:h-24 [&>:first-child]:ml-auto [&>:last-child]:mr-auto">
-            {rest.map((i) => <li key={i.key} className="aspect-video h-full shrink-0">{tile(i, 'strip')}</li>)}
+          <ul className={`flex h-20 shrink-0 gap-2 overflow-x-auto ${beside ? 'md:h-auto md:w-36 md:flex-col md:justify-center-safe md:overflow-y-auto' : 'md:h-24 [&>:first-child]:ml-auto [&>:last-child]:mr-auto'}`}>
+            {rest.map((i) => <li key={i.key} className={`aspect-video h-full shrink-0 ${beside ? 'md:h-auto md:w-full' : ''}`}>{tile(i, 'strip')}</li>)}
           </ul>
         )}
       </div>
@@ -76,7 +92,7 @@ type Size = 'grid' | 'lead' | 'strip'
 
 function Tile({ item, profile, own, size, hand, bursts, onPick }: { item: Item; profile: Profile | undefined; own: boolean; size: Size; hand: boolean; bursts: Burst[]; onPick: () => void }) {
   const box = useRef<HTMLDivElement>(null)
-  const { person, screen } = item
+  const { person, screen, stream } = item
   const name = profile?.display_name ?? 'Member'
   const label = screen ? (own ? 'Your screen' : `${name}’s screen`) : `${name}${own ? ' (you)' : ''}`
   const camera = screen || !person.isCameraEnabled ? undefined : person.getTrackPublication(Track.Source.Camera)?.track
@@ -84,6 +100,7 @@ function Tile({ item, profile, own, size, hand, bursts, onPick }: { item: Item; 
   const small = size === 'strip'
   const hue = profile ? hueOf(profile) : 280
   const picture = screen ?? camera
+  const still = picture ? undefined : stream
   return (
     <div
       ref={box}
@@ -92,14 +109,15 @@ function Tile({ item, profile, own, size, hand, bursts, onPick }: { item: Item; 
     >
       {picture
         ? <Picture track={picture} mirrored={own && !screen} className={screen || size === 'lead' ? 'object-contain' : 'object-cover'} />
-        
         : <span className="relative grid place-items-center"><Pulse person={person} hue={hue} /><Avatar profile={profile} className={`shadow-card ${small ? 'size-10 text-base' : 'size-12 text-lg md:size-24 md:text-4xl'}`} /></span>}
+      {still && <StreamStill login={still.login} />}
       {/* Drawn on top, so video never covers it. */}
       <span aria-hidden="true" className={`pointer-events-none absolute inset-0 rounded-2xl ring-[3px] ring-highlight transition-opacity duration-150 ring-inset ${!screen && person.isSpeaking ? 'opacity-100' : 'opacity-0'}`} />
       <button type="button" onClick={onPick} aria-label={size === 'lead' ? 'Show everyone' : `Focus on ${label}`} className="absolute inset-0 rounded-2xl" />
       <p className={`pointer-events-none absolute flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-lg bg-black/60 ${small ? 'bottom-1 left-1 px-1.5 py-0.5 text-[0.6875rem]' : 'bottom-1.5 left-1.5 px-2 py-0.5 text-xs md:bottom-2.5 md:left-2.5 md:px-2.5 md:py-1 md:text-sm'}`}>
         {screen && <MonitorUp aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />}
         {!screen && !person.isMicrophoneEnabled && <MicOff aria-label="Muted" className="size-3.5 shrink-0 text-[#f0a3ab]" strokeWidth={1.75} />}
+        {still && <span className="shrink-0 rounded bg-[#c62f45] px-1 py-0.5 text-[0.6rem] leading-none font-semibold tracking-wider text-white">LIVE</span>}
         <span className="truncate">{label}</span>
         {weak && <TriangleAlert aria-label="Weak connection" className="size-3.5 shrink-0 text-[#f0a3ab]" strokeWidth={2} />}
       </p>

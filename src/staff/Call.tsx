@@ -195,7 +195,7 @@ export default function Call({ channel, label, me: myId, profiles, big, onResize
     return () => { stop(); for (const w of places) { w.removeEventListener('keydown', down); w.removeEventListener('keyup', up); w.removeEventListener('blur', stop) } }
   }, [popped])
 
-  const frame = `relative isolate flex flex-col border-b border-line bg-deep ${big ? 'min-h-0 flex-1' : 'h-[52dvh] shrink-0 md:h-[58dvh]'}`
+  const frame = `relative isolate flex flex-col border-b border-line bg-deep ${big ? 'min-h-0 flex-1' : 'h-[52dvh] shrink-0 md:h-[58dvh] md:has-[[data-stream]]:h-[min(70dvh,100dvh-19.5rem)]'}`
   if (!room) return <div className={`${frame} items-center justify-center`}><p role="status" className="text-sm text-fg-muted">Joining the call in {label}…</p></div>
 
   const me = room.localParticipant
@@ -228,7 +228,7 @@ export default function Call({ channel, label, me: myId, profiles, big, onResize
           )}
         </div>
       </div>
-      <CallStage room={room} people={people} hands={signals.hands} bursts={signals.bursts} />
+      <CallStage room={room} people={people} hands={signals.hands} bursts={signals.bursts} onGrow={big || popped ? undefined : onResize} />
       {problem && <p role="alert" className="px-6 pt-3 text-center text-sm text-[#e8b4b4]">{problem}</p>}
       {voice.pushToTalk && <p className="pt-2 text-center text-xs text-fg-muted">{me.isMicrophoneEnabled ? 'You’re talking' : `Hold ${keyName(voice.talkKey)} to talk`}</p>}
       <div className="relative flex shrink-0 flex-wrap items-center justify-center gap-2 px-2 py-3 sm:gap-3 sm:p-4">
