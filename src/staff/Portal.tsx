@@ -4,6 +4,7 @@ import { TextField } from '../components/ui/Field'
 import { Wordmark } from '../components/ui/Wordmark'
 import { buttonClass } from '../lib/button'
 import { arrivedByEmailLink, explain, isPlaceholderName, supabase, type Profile } from './client'
+import { googleReply } from './google'
 import { LoginForm } from './LoginForm'
 import { PasswordForm } from './PasswordForm'
 import { Workspace } from './Workspace'
@@ -12,6 +13,16 @@ import { Workspace } from './Workspace'
 export default function Portal() {
   const [session, setSession] = useState<Session | null>()
   const [needsPassword, setNeedsPassword] = useState(arrivedByEmailLink)
+
+  const [finishing, setFinishing] = useState(googleReply !== undefined)
+  const [googleError, setGoogleError] = useState('')
+
+  useEffect(() => {
+    void googleReply?.then((message) => {
+      setGoogleError(message)
+      setFinishing(false)
+    })
+  }, [])
 
   useEffect(() => {
     // Fires once immediately with the stored session, then on every change.
@@ -22,8 +33,8 @@ export default function Portal() {
     return () => data.subscription.unsubscribe()
   }, [])
 
-  if (session === undefined) return <Card title="Staff"><p role="status" className="text-sm text-fg-muted">Loading…</p></Card>
-  if (!session) return <Card title="Staff login"><LoginForm /></Card>
+  if (session === undefined || (finishing && !session)) return <Card title="Staff"><p role="status" className="text-sm text-fg-muted">Loading…</p></Card>
+  if (!session) return <Card title="Staff login"><LoginForm initialError={googleError} /></Card>
   if (needsPassword) {
     return <Card title="Choose a password"><PasswordForm askCurrent={false} onDone={() => setNeedsPassword(false)} /></Card>
   }
