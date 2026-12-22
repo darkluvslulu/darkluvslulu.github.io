@@ -19,8 +19,11 @@ const CHANGES = [
   RoomEvent.ActiveSpeakersChanged, RoomEvent.AudioPlaybackStatusChanged, RoomEvent.Reconnecting, RoomEvent.Reconnected,
 ] as const
 
+// The address Supabase gave the call-token function when it was deployed; renaming it there doesn't change this.
+const CALL_FUNCTION = 'super-api'
+
 async function pass(channelId: string): Promise<{ url: string; token: string } | string> {
-  const { data, error } = await supabase.functions.invoke<{ url: string; token: string }>('call-token', { body: { channel_id: channelId } })
+  const { data, error } = await supabase.functions.invoke<{ url: string; token: string }>(CALL_FUNCTION, { body: { channel_id: channelId } })
   if (data) return data
   const status = error && 'context' in error && error.context instanceof Response ? error.context.status : 0
   if (status === 503 || status === 404) return 'Calls aren’t set up yet. Ask an admin.'

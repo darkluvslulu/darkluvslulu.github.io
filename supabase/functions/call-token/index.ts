@@ -1,7 +1,8 @@
 // ROZE staff portal: hands an approved member a short-lived pass to join a channel's call.
 //
 // Deploy in the Supabase dashboard: Edge Functions -> Deploy a new function -> Via Editor.
-// Name it exactly "call-token", paste this file, deploy, then turn OFF "Verify JWT" for it:
+// Paste this file into index.ts and deploy. The live copy's address is "super-api"; if you deploy it
+// under another one, change CALL_FUNCTION in src/staff/Call.tsx. Once deployed, then turn OFF "Verify JWT" for it:
 // this code checks the member itself, against the same database rules as the chat.
 //
 // Needs three Edge Function secrets, which must never be put in this repository:
