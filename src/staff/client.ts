@@ -58,3 +58,10 @@ export function explain(error: { code?: string; message: string }): string {
   if (/fetch|network/i.test(error.message)) return 'Couldn’t reach the server. Check your connection and try again.'
   return 'Something went wrong. Please try again.'
 }
+
+/** A steady, muted colour per person, so initials are easy to tell apart. */
+export function personHue(id: string): number {
+  let n = 0
+  for (const c of id) n = (n * 31 + c.charCodeAt(0)) % 360
+  return n
+}

@@ -1,18 +1,11 @@
 import { useEffect, useState } from 'react'
-import type { Profile } from './client'
+import { personHue, type Profile } from './client'
 import { linkTo } from './media'
 
 interface Props {
   /** Missing for people whose account has been deleted. */
   profile: Pick<Profile, 'id' | 'display_name' | 'avatar_path'> | undefined
   className?: string
-}
-
-/** A steady, muted colour per person, so initials are easy to tell apart. */
-function hue(id: string): number {
-  let n = 0
-  for (const c of id) n = (n * 31 + c.charCodeAt(0)) % 360
-  return n
 }
 
 /** Profile picture, or initials without one. Decorative: the name is always written next to it. */
@@ -22,7 +15,7 @@ export function Avatar({ profile, className = 'size-9 text-sm' }: Props) {
     <span
       aria-hidden="true"
       className={`relative grid shrink-0 place-items-center overflow-hidden rounded-full font-medium text-fg select-none ${className}`}
-      style={{ background: profile ? `hsl(${hue(profile.id)} 28% 32%)` : 'var(--color-surface)' }}
+      style={{ background: profile ? `hsl(${personHue(profile.id)} 28% 32%)` : 'var(--color-surface)' }}
     >
       {initial}
       {profile?.avatar_path && <Picture key={profile.avatar_path} path={profile.avatar_path} />}

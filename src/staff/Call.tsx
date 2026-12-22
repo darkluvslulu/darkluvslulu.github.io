@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { ConnectionError, ConnectionErrorReason, DisconnectReason, Room, RoomEvent, Track, type Participant, type RemoteTrack, type Track as MediaTrack } from 'livekit-client'
-import { Maximize, Mic, MicOff, MonitorUp, PhoneOff, Video, VideoOff } from 'lucide-react'
+import { ConnectionError, ConnectionErrorReason, DisconnectReason, Room, RoomEvent } from 'livekit-client'
+import { Maximize2, Mic, MicOff, Minimize2, MonitorUp, PhoneOff, Video, VideoOff } from 'lucide-react'
 import { askBackend } from './backendFunction'
 import { type Channel, type Profile } from './client'
 import { play } from './alerts'
-import { Avatar } from './Avatar'
+import { CallSound, CallStage, Clock, Ping } from './CallStage'
 
 interface Props {
   channel: Channel
   profiles: Profile[]
+  /** Fills the page, with the chat out of the way. */
+  big: boolean
+  onResize: () => void
   onConnected: () => void
   /** Called once when the call is over for this person, with a message if it wasn't their choice. */
   onEnd: (message: string) => void
@@ -18,7 +21,7 @@ interface Props {
 const CHANGES = [
   RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected, RoomEvent.TrackSubscribed, RoomEvent.TrackUnsubscribed,
   RoomEvent.TrackMuted, RoomEvent.TrackUnmuted, RoomEvent.LocalTrackPublished, RoomEvent.LocalTrackUnpublished,
-  RoomEvent.ActiveSpeakersChanged, RoomEvent.AudioPlaybackStatusChanged, RoomEvent.Reconnecting, RoomEvent.Reconnected,
+  RoomEvent.ActiveSpeakersChanged, RoomEvent.ConnectionQualityChanged, RoomEvent.AudioPlaybackStatusChanged, RoomEvent.Reconnecting, RoomEvent.Reconnected,
 ] as const
 
 async function pass(channelId: string): Promise<{ url: string; token: string } | string> {
@@ -42,8 +45,9 @@ function whyNot(error: unknown): string {
   return `Couldn’t connect to the call.${detail}`
 }
 
-export default function Call({ channel, profiles, onConnected, onEnd }: Props) {
+export default function Call({ channel, profiles, big, onResize, onConnected, onEnd }: Props) {
   const [room, setRoom] = useState<Room>()
+  const [since, setSince] = useState(0)
   const [, redraw] = useState(0)
   const [problem, setProblem] = useState('')
   const handlers = useRef({ onConnected, onEnd })
@@ -78,6 +82,7 @@ export default function Call({ channel, profiles, onConnected, onEnd }: Props) {
       }
       joined = true
       if (!live) return void next.disconnect()
+      setSince(Date.now())
       setRoom(next)
       play('join')
       handlers.current.onConnected()
@@ -91,17 +96,11 @@ export default function Call({ channel, profiles, onConnected, onEnd }: Props) {
     return () => { live = false; void next.disconnect() }
   }, [channel.id])
 
-  if (!room) return <p role="status" className="border-b border-line bg-bg-2 px-6 py-4 text-sm text-fg-muted">Joining the call in #{channel.name}…</p>
+  const frame = `flex flex-col border-b border-line bg-[#0b0b0e] ${big ? 'min-h-0 flex-1' : 'h-[52dvh] shrink-0 md:h-[58dvh]'}`
+  if (!room) return <div className={`${frame} items-center justify-center`}><p role="status" className="text-sm text-fg-muted">Joining the call in #{channel.name}…</p></div>
 
   const me = room.localParticipant
-  const everyone: Participant[] = [me, ...room.remoteParticipants.values()]
   const people = new Map(profiles.map((p) => [p.id, p]))
-  const screens = everyone.flatMap((p) => {
-    const track = p.getTrackPublication(Track.Source.ScreenShare)?.track
-    return track ? [{ p, track }] : []
-  })
-  const sounds = [...room.remoteParticipants.values()].flatMap((p) =>
-    [...p.trackPublications.values()].flatMap((t) => (t.track?.kind === Track.Kind.Audio ? [t.track as RemoteTrack] : [])))
   const canShare = 'getDisplayMedia' in (navigator.mediaDevices ?? {})
 
   const toggle = async (what: 'microphone' | 'camera' | 'screen') => {
@@ -116,89 +115,42 @@ export default function Call({ channel, profiles, onConnected, onEnd }: Props) {
       setProblem(what === 'screen' ? 'Couldn’t share your screen.' : `Your ${what} is blocked, missing or in use by another app. Allow it in your browser and try again.`)
     }
   }
-  const button = (on: boolean) => `grid size-11 place-items-center rounded-full ${on ? 'bg-fg text-bg hover:bg-highlight' : 'border border-line bg-surface text-fg hover:border-rose-2'}`
-  const icon = { 'aria-hidden': true, className: 'size-5', strokeWidth: 1.5 } as const
+  const round = 'grid size-12 place-items-center rounded-full'
+  const quiet = `${round} bg-surface text-fg hover:bg-line`
+  const lit = `${round} bg-fg text-bg hover:bg-highlight`
+  const icon = { 'aria-hidden': true, className: 'size-5', strokeWidth: 1.75 } as const
 
   return (
-    <section aria-label={`Call in ${channel.name}`} className="flex max-h-[60dvh] shrink-0 flex-col border-b border-line bg-bg-2">
-      {sounds.map((t) => <Sound key={t.sid} track={t} />)}
-      <div className="min-h-0 overflow-y-auto p-4 md:px-6">
-        {screens.map(({ p, track }) => (
-          <div key={track.sid ?? p.identity} className="mb-3 h-[34dvh]">
-            <Screen track={track} label={p === me ? 'Your screen' : `${people.get(p.identity)?.display_name ?? 'Member'}’s screen`} />
-          </div>
-        ))}
-        <ul className="flex flex-wrap gap-3">
-          {everyone.map((p) => {
-            const camera = p.isCameraEnabled ? p.getTrackPublication(Track.Source.Camera)?.track : undefined
-            const profile = people.get(p.identity)
-            return (
-              <li key={p.identity} className={`relative grid h-28 w-40 place-items-center overflow-hidden rounded-xl border bg-surface ${p.isSpeaking ? 'border-rose' : 'border-line'}`}>
-                {camera ? <Picture track={camera} mirrored={p === me} className="object-cover" /> : <Avatar profile={profile} className="mb-4 size-12 text-lg" />}
-                <p className="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-bg/70 px-2 py-1 text-xs">
-                  {!p.isMicrophoneEnabled && <MicOff aria-label="Muted" className="size-3.5 shrink-0 text-fg-muted" strokeWidth={1.5} />}
-                  <span className="truncate">{profile?.display_name ?? 'Member'}{p === me && ' (you)'}</span>
-                </p>
-              </li>
-            )
-          })}
-        </ul>
+    <section aria-label={`Call in ${channel.name}`} className={frame}>
+      <CallSound room={room} />
+      <div className="flex h-12 shrink-0 items-center gap-4 px-4 md:px-6">
+        <p className="min-w-0 truncate text-xs text-fg-muted">#{channel.name} · <Clock since={since} /></p>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {room.state === 'reconnecting' ? <p role="status" className="text-xs text-[#e9c46a]">Reconnecting…</p> : <Ping room={room} />}
+          <button type="button" aria-pressed={big} aria-label="Large call" title={big ? 'Show the chat' : 'Make the call bigger'} onClick={onResize} className="-mr-2 grid size-11 place-items-center text-fg-muted hover:text-fg">
+            {big ? <Minimize2 aria-hidden="true" className="size-4" strokeWidth={1.75} /> : <Maximize2 aria-hidden="true" className="size-4" strokeWidth={1.75} />}
+          </button>
+        </div>
       </div>
-      {room.state === 'reconnecting' && <p role="status" className="px-6 pb-2 text-xs text-fg-muted">Reconnecting…</p>}
-      {problem && <p role="alert" className="px-6 pb-2 text-sm text-[#e8b4b4]">{problem}</p>}
-      <div className="flex items-center gap-2 px-4 pb-4 md:px-6">
-        <button type="button" aria-pressed={me.isMicrophoneEnabled} aria-label="Microphone" title={me.isMicrophoneEnabled ? 'Mute' : 'Unmute'} onClick={() => void toggle('microphone')} className={button(me.isMicrophoneEnabled)}>
+      <CallStage room={room} people={people} />
+      {problem && <p role="alert" className="px-6 pt-3 text-center text-sm text-[#e8b4b4]">{problem}</p>}
+      <div className="flex shrink-0 items-center justify-center gap-3 p-4">
+        <button type="button" aria-pressed={me.isMicrophoneEnabled} aria-label="Microphone" title={me.isMicrophoneEnabled ? 'Mute' : 'Unmute'} onClick={() => void toggle('microphone')} className={me.isMicrophoneEnabled ? quiet : `${round} bg-[#4a2229] text-[#f0a3ab] hover:bg-[#5a2a32]`}>
           {me.isMicrophoneEnabled ? <Mic {...icon} /> : <MicOff {...icon} />}
         </button>
-        <button type="button" aria-pressed={me.isCameraEnabled} aria-label="Camera" title={me.isCameraEnabled ? 'Turn camera off' : 'Turn camera on'} onClick={() => void toggle('camera')} className={button(me.isCameraEnabled)}>
+        <button type="button" aria-pressed={me.isCameraEnabled} aria-label="Camera" title={me.isCameraEnabled ? 'Turn camera off' : 'Turn camera on'} onClick={() => void toggle('camera')} className={me.isCameraEnabled ? lit : quiet}>
           {me.isCameraEnabled ? <Video {...icon} /> : <VideoOff {...icon} />}
         </button>
         {canShare && (
-          <button type="button" aria-pressed={me.isScreenShareEnabled} aria-label="Share screen" title={me.isScreenShareEnabled ? 'Stop sharing' : 'Share your screen'} onClick={() => void toggle('screen')} className={button(me.isScreenShareEnabled)}>
+          <button type="button" aria-pressed={me.isScreenShareEnabled} aria-label="Share screen" title={me.isScreenShareEnabled ? 'Stop sharing' : 'Share your screen'} onClick={() => void toggle('screen')} className={me.isScreenShareEnabled ? lit : quiet}>
             <MonitorUp {...icon} />
           </button>
         )}
-        {!room.canPlaybackAudio && <button type="button" onClick={() => void room.startAudio()} className="min-h-11 px-3 text-sm text-rose hover:text-fg">Turn on sound</button>}
-        <p className="ml-auto hidden truncate text-xs text-fg-muted sm:block">#{channel.name}</p>
-        <button type="button" onClick={() => void room.disconnect()} className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-pill bg-[#a33d4a] px-5 text-sm font-medium text-white hover:bg-[#b84a58] sm:ml-3">
-          <PhoneOff aria-hidden="true" className="size-4" strokeWidth={1.75} /> Leave
+        {!room.canPlaybackAudio && <button type="button" onClick={() => void room.startAudio()} className="min-h-11 px-2 text-sm text-rose hover:text-fg">Turn on sound</button>}
+        <button type="button" aria-label="Leave call" title="Leave" onClick={() => void room.disconnect()} className="grid h-12 w-16 place-items-center rounded-full bg-[#b3404e] text-white hover:bg-[#c74d5c]">
+          <PhoneOff {...icon} />
         </button>
       </div>
     </section>
   )
-}
-
-function Picture({ track, mirrored = false, className }: { track: MediaTrack; mirrored?: boolean; className: string }) {
-  const el = useRef<HTMLVideoElement>(null)
-  useEffect(() => {
-    const video = el.current
-    if (!video) return
-    track.attach(video)
-    return () => void track.detach(video)
-  }, [track])
-  return <video ref={el} autoPlay playsInline muted className={`absolute inset-0 size-full ${className} ${mirrored ? '-scale-x-100' : ''}`} />
-}
-
-function Screen({ track, label }: { track: MediaTrack; label: string }) {
-  const box = useRef<HTMLDivElement>(null)
-  return (
-    <div ref={box} className="relative h-full overflow-hidden rounded-xl border border-line bg-black">
-      <Picture track={track} className="object-contain" />
-      <p className="absolute bottom-0 left-0 rounded-tr-lg bg-bg/70 px-2 py-1 text-xs">{label}</p>
-      <button type="button" aria-label={`${label}, full screen`} onClick={() => void (document.fullscreenElement ? document.exitFullscreen() : box.current?.requestFullscreen?.())} className="absolute top-2 right-2 grid size-10 place-items-center rounded-full bg-bg/70 text-fg hover:bg-surface">
-        <Maximize aria-hidden="true" className="size-4" strokeWidth={1.5} />
-      </button>
-    </div>
-  )
-}
-
-function Sound({ track }: { track: RemoteTrack }) {
-  const el = useRef<HTMLAudioElement>(null)
-  useEffect(() => {
-    const audio = el.current
-    if (!audio) return
-    track.attach(audio)
-    return () => void track.detach(audio)
-  }, [track])
-  return <audio ref={el} autoPlay />
 }

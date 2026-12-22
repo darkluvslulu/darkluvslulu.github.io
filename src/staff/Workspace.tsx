@@ -35,6 +35,7 @@ export function Workspace({ me }: { me: Profile }) {
   const [callId, setCallId] = useState<string>()
   const [inCall, setInCall] = useState(false)
   const [callNote, setCallNote] = useState('')
+  const [bigCall, setBigCall] = useState(false)
   const alerts = useAlerts()
   const [incoming, setIncoming] = useState<{ id: string; by: string }>()
   const calls = useCalls(me.id, inCall ? callId : undefined, (id, by) => setIncoming({ id, by }))
@@ -53,6 +54,7 @@ export function Workspace({ me }: { me: Profile }) {
   const go = (next: View) => {
     setView(next)
     setMenu(false)
+    setBigCall(false)
     if (next.kind === 'channel') {
       setUnread((s) => { const n = new Set(s); n.delete(next.id); return n })
     }
@@ -73,7 +75,7 @@ export function Workspace({ me }: { me: Profile }) {
 
   useEffect(unlockSound, [])
   useEffect(resumePopups, [])
-  useEffect(() => onPushClick((id) => { setMenu(false); setView({ kind: 'channel', id }) }), [])
+  useEffect(() => onPushClick((id) => { setMenu(false); setBigCall(false); setView({ kind: 'channel', id }) }), [])
   useEffect(() => { if (window.location.search) window.history.replaceState(null, '', window.location.pathname) }, [])
 
   // A new call rings until it is joined, put away or over. Someone already in a call only sees it.
@@ -209,16 +211,19 @@ export function Workspace({ me }: { me: Profile }) {
         {/* Stays open while moving between channels. */}
         {callChannel && (
           <Suspense fallback={<p role="status" className="border-b border-line bg-bg-2 px-6 py-4 text-sm text-fg-muted">Opening the call…</p>}>
-            <Call key={callChannel.id} channel={callChannel} profiles={profiles} onConnected={() => {
+            <Call key={callChannel.id} channel={callChannel} profiles={profiles} big={bigCall} onResize={() => setBigCall((b) => !b)} onConnected={() => {
               setInCall(true)
               if (!calls.has(callChannel.id)) void askBackend({ action: 'call-started', channel_id: callChannel.id })
-            }} onEnd={(note) => { setCallId(undefined); setInCall(false); setCallNote(note) }} />
+            }} onEnd={(note) => { setCallId(undefined); setInCall(false); setBigCall(false); setCallNote(note) }} />
           </Suspense>
         )}
+        {/* Hidden rather than removed, so a half-written message is kept. */}
+        <div className={bigCall ? 'hidden' : 'contents'}>
         {channel && <ChannelView key={channel.id} channel={channel} me={me} profiles={profiles} />}
         {open?.kind === 'members' && <MembersPanel me={me} profiles={profiles} onChange={() => void refresh()} />}
         {open?.kind === 'account' && <AccountPanel me={self} onChange={() => void refresh()} />}
         {open?.kind === 'new-channel' && isAdmin && <NewChannel onDone={async (id) => { await refresh(); go({ kind: 'channel', id }) }} />}
+        </div>
         {channels?.length === 0 && !open && <p className="p-6 text-sm text-fg-muted">There are no channels yet.{isAdmin ? ' Add one from the menu.' : ''}</p>}
       </main>
     </div>
