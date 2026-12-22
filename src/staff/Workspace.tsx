@@ -1,22 +1,29 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { Hash, LogOut, Menu, Phone, Plus, Users, X } from 'lucide-react'
+import { Hash, House, LogOut, Menu, Phone, Plus, Search, SquareCheckBig, Users, X } from 'lucide-react'
 import { TextField } from '../components/ui/Field'
 import { Wordmark } from '../components/ui/Wordmark'
 import { buttonClass } from '../lib/button'
-import { explain, supabase, type Channel, type Message, type Profile } from './client'
+import { channelLabel, dmPartner, explain, preview, supabase, type Channel, type Message, type Profile } from './client'
 import { allowPopups, permission, play, popup, resumePopups, ring, saveAlerts, unlockSound, useAlerts } from './alerts'
 import { askBackend } from './backendFunction'
 import { onPushClick, signOut } from './push'
 import { removeFiles } from './media'
 import { Avatar } from './Avatar'
 import { AccountPanel, MembersPanel } from './Panels'
-import { ChannelView } from './ChannelView'
+import { ChannelView, type Target } from './ChannelView'
+import { HomePanel } from './HomePanel'
+import { mentions } from './text'
+import { SearchPanel } from './SearchPanel'
+import { TaskBoard } from './TaskBoard'
+import { useOnline } from './useOnline'
+import { useTasks } from './useTasks'
 import { useCalls } from './useCalls'
 
 // The call library is large, so it loads only when someone joins a call.
 const Call = lazy(() => import('./Call'))
 
-type View = { kind: 'channel'; id: string } | { kind: 'members' } | { kind: 'account' } | { kind: 'new-channel' }
+type View = { kind: 'channel'; id: string; target?: Target } | { kind: 'home' | 'search' | 'tasks' | 'members' | 'account' | 'new-channel' }
+const TITLES = { home: 'Home', search: 'Search', tasks: 'Tasks', members: 'Members', account: 'Your account', 'new-channel': 'Add a channel' }
 
 const item = 'flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm'
 
@@ -28,10 +35,12 @@ export function Workspace({ me }: { me: Profile }) {
     const id = new URLSearchParams(window.location.search).get('channel')
     return id ? { kind: 'channel', id } : undefined
   })
-  const [unread, setUnread] = useState<ReadonlySet<string>>(new Set())
+  const [unread, setUnread] = useState<ReadonlyMap<string, 'new' | 'mention'>>(new Map())
+  const online = useOnline(me.id)
+  const store = useTasks()
   const [menu, setMenu] = useState(false)
   const [error, setError] = useState('')
-  const [online, setOnline] = useState(true)
+  const [connected, setConnected] = useState(true)
   const [callId, setCallId] = useState<string>()
   const [inCall, setInCall] = useState(false)
   const [callNote, setCallNote] = useState('')
@@ -44,30 +53,51 @@ export function Workspace({ me }: { me: Profile }) {
   // The refreshed copy, so a new name or picture shows even without live updates.
   const self = profiles.find((p) => p.id === me.id) ?? me
 
-  // Falls back to the first channel at the start, or when the open one is deleted.
-  const open: View | undefined =
-    view && (view.kind !== 'channel' || channels?.some((c) => c.id === view.id))
-      ? view
-      : channels?.[0] && { kind: 'channel', id: channels[0].id }
-  const channel = open?.kind === 'channel' ? channels?.find((c) => c.id === open.id) : undefined
+  const people = new Map(profiles.map((p) => [p.id, p]))
+  const labelOf = (c: Channel) => channelLabel(c, me.id, people)
+
+  // Home at the start, and when the open channel is deleted.
+  const open: View = view && (view.kind !== 'channel' || !channels || channels.some((c) => c.id === view.id)) ? view : { kind: 'home' }
+  const channel = open.kind === 'channel' ? channels?.find((c) => c.id === open.id) : undefined
 
   const go = (next: View) => {
     setView(next)
     setMenu(false)
     setBigCall(false)
     if (next.kind === 'channel') {
-      setUnread((s) => { const n = new Set(s); n.delete(next.id); return n })
+      setUnread((s) => { const n = new Map(s); n.delete(next.id); return n })
     }
   }
+
+  const refresh = useCallback(async () => {
+    const [c, p] = await Promise.all([
+      supabase.from('channels').select('*').order('created_at').order('name'),
+      supabase.from('profiles').select('*').order('display_name'),
+    ])
+    const failed = c.error ?? p.error
+    setError(failed ? explain(failed) : '')
+    if (c.data) setChannels(c.data)
+    if (p.data) setProfiles(p.data)
+  }, [])
   const nameOf = (id: string | null) => profiles.find((p) => p.id === id)?.display_name ?? 'Someone'
+  const openDm = async (member: string) => {
+    const known = channels?.find((c) => dmPartner(c, me.id) === member)
+    if (known) return go({ kind: 'channel', id: known.id })
+    const { data, error: failed } = await supabase.rpc('open_dm', { other: member })
+    if (failed) return setError(explain(failed))
+    await refresh()
+    go({ kind: 'channel', id: data })
+  }
   const onMessage = (m: Message) => {
     const looking = document.visibilityState === 'visible' && document.hasFocus()
-    if (m.channel_id !== channel?.id) setUnread((s) => new Set(s).add(m.channel_id))
-    else if (looking) return
     if (m.author_id === me.id) return
+    const place = channels?.find((c) => c.id === m.channel_id)
+    if (!place) void refresh() // someone's first direct message
+    const forMe = !!place?.dm_a || mentions(m.body, self.display_name)
+    if (m.channel_id !== channel?.id) setUnread((s) => new Map(s).set(m.channel_id, forMe || s.get(m.channel_id) === 'mention' ? 'mention' : 'new'))
+    else if (looking) return
     play('message')
-    const text = m.body || (m.media_type?.startsWith('video/') ? 'Sent a video' : 'Sent a picture')
-    popup(`${nameOf(m.author_id)} in #${channels?.find((c) => c.id === m.channel_id)?.name ?? 'chat'}`, text.slice(0, 140), `chat-${m.channel_id}`, () => go({ kind: 'channel', id: m.channel_id }))
+    popup(!place || place.dm_a ? nameOf(m.author_id) : `${nameOf(m.author_id)} ${forMe ? 'mentioned you ' : ''}in #${place.name}`, preview(m), `chat-${m.channel_id}`, () => go({ kind: 'channel', id: m.channel_id }))
   }
   // The live subscription outlasts each render, so it reaches the newest handler through this.
   const latest = useRef({ onMessage })
@@ -81,7 +111,7 @@ export function Workspace({ me }: { me: Profile }) {
   // A new call rings until it is joined, put away or over. Someone already in a call only sees it.
   const caller = incoming && calls.has(incoming.id) && callId !== incoming.id ? incoming : undefined
   const callerChannel = caller && channels?.find((c) => c.id === caller.id)
-  const callerText = caller && callerChannel ? `${nameOf(caller.by)} started a call in #${callerChannel.name}` : ''
+  const callerText = caller && callerChannel ? (callerChannel.dm_a ? `${nameOf(caller.by)} is calling you` : `${nameOf(caller.by)} started a call in #${callerChannel.name}`) : ''
   const busy = callId !== undefined
   const callerId = callerChannel?.id
   useEffect(() => {
@@ -91,17 +121,6 @@ export function Workspace({ me }: { me: Profile }) {
     return () => { close(); hush?.() }
   }, [callerId, callerText, busy])
 
-  const refresh = useCallback(async () => {
-    const [c, p] = await Promise.all([
-      supabase.from('channels').select('*').order('created_at').order('name'),
-      supabase.from('profiles').select('*').order('display_name'),
-    ])
-    const failed = c.error ?? p.error
-    setError(failed ? explain(failed) : '')
-    if (c.data) setChannels(c.data)
-    if (p.data) setProfiles(p.data)
-  }, [])
-
   useEffect(() => {
     const load = () => void refresh()
     const live = supabase
@@ -110,7 +129,7 @@ export function Workspace({ me }: { me: Profile }) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, load)
       .on<Message>('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, ({ new: m }) => latest.current.onMessage(m))
       .subscribe((status) => {
-        setOnline(status === 'SUBSCRIBED')
+        setConnected(status === 'SUBSCRIBED')
         if (status === 'SUBSCRIBED') load()
       })
     // Don't wait for live updates: the portal still works without them.
@@ -125,6 +144,21 @@ export function Workspace({ me }: { me: Profile }) {
     setCallId(id)
   }
   const navClass = (on: boolean) => `${item} ${on ? 'bg-surface text-fg' : 'text-fg-muted hover:bg-surface/60 hover:text-fg'}`
+  const channelButton = (c: Channel) => {
+    const other = c.dm_a ? people.get(dmPartner(c, me.id) ?? '') : undefined
+    const mark = channel?.id === c.id ? undefined : unread.get(c.id)
+    return (
+      <li key={c.id}>
+        <button type="button" aria-current={channel?.id === c.id ? 'page' : undefined} onClick={() => go({ kind: 'channel', id: c.id })} className={navClass(channel?.id === c.id)}>
+          {c.dm_a ? <Avatar profile={other} online={!!other && online.has(other.id)} className="size-6 text-xs" /> : <Hash aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.5} />}
+          <span className={`truncate ${mark ? 'text-fg' : ''}`}>{c.dm_a ? labelOf(c) : c.name}</span>
+          {calls.has(c.id) && <span className="flex shrink-0 items-center gap-1 text-xs text-rose"><Phone aria-hidden="true" className="size-3.5" strokeWidth={1.75} />{calls.get(c.id)?.length}<span className="sr-only"> in a call</span></span>}
+          {mark === 'mention' && <span className="ml-auto grid size-5 shrink-0 place-items-center rounded-full bg-rose text-xs font-medium text-bg"><span aria-hidden="true">@</span><span className="sr-only">New messages for you</span></span>}
+          {mark === 'new' && <span className="ml-auto size-2 shrink-0 rounded-full bg-rose"><span className="sr-only">New messages</span></span>}
+        </button>
+      </li>
+    )
+  }
   const waiting = isAdmin ? profiles.filter((p) => !p.active).length : 0
 
   return (
@@ -137,34 +171,35 @@ export function Workspace({ me }: { me: Profile }) {
           <a href={import.meta.env.BASE_URL} aria-label="ROZE Group — home"><Wordmark /></a>
           <button type="button" aria-label="Close menu" onClick={() => setMenu(false)} className="grid size-11 place-items-center md:hidden"><X className="size-5" strokeWidth={1.5} /></button>
         </div>
-        <nav aria-label="Channels" className="mt-4 flex-1 overflow-y-auto">
+        <div className="mt-4 space-y-1">
+          <button type="button" onClick={() => go({ kind: 'home' })} className={navClass(open.kind === 'home')}><House aria-hidden="true" className="size-4" strokeWidth={1.5} /> Home</button>
+          <button type="button" onClick={() => go({ kind: 'tasks' })} className={navClass(open.kind === 'tasks')}><SquareCheckBig aria-hidden="true" className="size-4" strokeWidth={1.5} /> Tasks</button>
+          <button type="button" onClick={() => go({ kind: 'search' })} className={navClass(open.kind === 'search')}><Search aria-hidden="true" className="size-4" strokeWidth={1.5} /> Search</button>
+        </div>
+        <nav aria-label="Channels" className="mt-5 flex-1 overflow-y-auto">
           <p className="eyebrow mb-3 px-3">Channels</p>
           <ul className="space-y-1">
-            {channels?.map((c) => (
-              <li key={c.id}>
-                <button type="button" aria-current={channel?.id === c.id ? 'page' : undefined} onClick={() => go({ kind: 'channel', id: c.id })} className={navClass(channel?.id === c.id)}>
-                  <Hash aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.5} />
-                  <span className="truncate">{c.name}</span>
-                  {calls.has(c.id) && <span className="flex shrink-0 items-center gap-1 text-xs text-rose"><Phone aria-hidden="true" className="size-3.5" strokeWidth={1.75} />{calls.get(c.id)?.length}<span className="sr-only"> in a call</span></span>}
-                  {unread.has(c.id) && channel?.id !== c.id && <span className="ml-auto size-2 shrink-0 rounded-full bg-rose"><span className="sr-only">New messages</span></span>}
-                </button>
-              </li>
-            ))}
+            {channels?.filter((c) => !c.dm_a).map(channelButton)}
             {isAdmin && (
               <li>
-                <button type="button" onClick={() => go({ kind: 'new-channel' })} className={navClass(open?.kind === 'new-channel')}>
+                <button type="button" onClick={() => go({ kind: 'new-channel' })} className={navClass(open.kind === 'new-channel')}>
                   <Plus aria-hidden="true" className="size-4" strokeWidth={1.5} /> Add channel
                 </button>
               </li>
             )}
           </ul>
+          <p className="eyebrow mt-6 mb-3 px-3">Direct messages</p>
+          <ul className="space-y-1">
+            {channels?.filter((c) => c.dm_a).map(channelButton)}
+            <li><button type="button" onClick={() => go({ kind: 'members' })} className={navClass(false)}><Plus aria-hidden="true" className="size-4" strokeWidth={1.5} /> New message</button></li>
+          </ul>
         </nav>
         <div className="mt-3 space-y-1 border-t border-line pt-3">
-          <button type="button" onClick={() => go({ kind: 'members' })} className={navClass(open?.kind === 'members')}>
+          <button type="button" onClick={() => go({ kind: 'members' })} className={navClass(open.kind === 'members')}>
             <Users aria-hidden="true" className="size-4" strokeWidth={1.5} /> Members
             {waiting > 0 && <span className="ml-auto text-xs text-rose">{waiting} without access</span>}
           </button>
-          <button type="button" onClick={() => go({ kind: 'account' })} className={navClass(open?.kind === 'account')}>
+          <button type="button" onClick={() => go({ kind: 'account' })} className={navClass(open.kind === 'account')}>
             <Avatar profile={self} className="-ml-1 size-6 text-xs" /> <span className="-ml-1 truncate">{self.display_name}</span><span className="sr-only">, your account</span>
           </button>
           <button type="button" onClick={() => void signOut()} className={navClass(false)}>
@@ -178,7 +213,7 @@ export function Workspace({ me }: { me: Profile }) {
           <button type="button" aria-label="Open menu" aria-expanded={menu} aria-controls="staff-menu" onClick={() => setMenu(true)} className="-ml-2 grid size-11 shrink-0 place-items-center md:hidden"><Menu className="size-5" strokeWidth={1.5} /></button>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-base">
-              {channel ? `#${channel.name}` : open?.kind === 'members' ? 'Members' : open?.kind === 'account' ? 'Your account' : open?.kind === 'new-channel' ? 'Add a channel' : 'Staff'}
+              {channel ? labelOf(channel) : open.kind === 'channel' ? 'Opening…' : TITLES[open.kind]}
             </h1>
             {channel?.description && <p className="truncate text-xs text-fg-muted">{channel.description}</p>}
           </div>
@@ -188,7 +223,7 @@ export function Workspace({ me }: { me: Profile }) {
               {calls.has(channel.id) ? `Join call (${calls.get(channel.id)?.length ?? 0})` : <><span className="sr-only sm:not-sr-only">Start call</span></>}
             </button>
           )}
-          {channel && isAdmin && <DeleteChannel key={channel.id} channel={channel} onError={setError} onDone={() => void refresh()} />}
+          {channel && isAdmin && !channel.dm_a && <DeleteChannel key={channel.id} channel={channel} onError={setError} onDone={() => void refresh()} />}
         </header>
         {caller && callerText && (
           <div role="alert" className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-4 py-3 md:px-6">
@@ -205,26 +240,34 @@ export function Workspace({ me }: { me: Profile }) {
             <button type="button" onClick={() => saveAlerts({ asked: true })} className="min-h-11 text-fg-muted hover:text-fg">Not now</button>
           </div>
         )}
-        {!online && <p role="status" className="border-b border-line px-6 py-2 text-xs text-fg-muted">Connecting to live updates…</p>}
+        {!connected && <p role="status" className="border-b border-line px-6 py-2 text-xs text-fg-muted">Connecting to live updates…</p>}
         {error && <p role="alert" className="border-b border-line px-6 py-2 text-sm text-[#e8b4b4]">{error}</p>}
         {callNote && <p role="alert" className="border-b border-line px-6 py-2 text-sm text-[#e8b4b4]">{callNote}</p>}
         {/* Stays open while moving between channels. */}
         {callChannel && (
           <Suspense fallback={<p role="status" className="border-b border-line bg-bg-2 px-6 py-4 text-sm text-fg-muted">Opening the call…</p>}>
-            <Call key={callChannel.id} channel={callChannel} profiles={profiles} big={bigCall} onResize={() => setBigCall((b) => !b)} onConnected={() => {
+            <Call key={callChannel.id} channel={callChannel} label={labelOf(callChannel)} me={me.id} profiles={profiles} big={bigCall} onResize={() => setBigCall((b) => !b)} onConnected={() => {
               setInCall(true)
-              if (!calls.has(callChannel.id)) void askBackend({ action: 'call-started', channel_id: callChannel.id })
+              if (!calls.has(callChannel.id)) void askBackend({ action: callChannel.dm_a ? 'dm-call' : 'call-started', channel_id: callChannel.id })
             }} onEnd={(note) => { setCallId(undefined); setInCall(false); setBigCall(false); setCallNote(note) }} />
           </Suspense>
         )}
         {/* Hidden rather than removed, so a half-written message is kept. */}
         <div className={bigCall ? 'hidden' : 'contents'}>
-        {channel && <ChannelView key={channel.id} channel={channel} me={me} profiles={profiles} />}
-        {open?.kind === 'members' && <MembersPanel me={me} profiles={profiles} onChange={() => void refresh()} />}
-        {open?.kind === 'account' && <AccountPanel me={self} onChange={() => void refresh()} />}
-        {open?.kind === 'new-channel' && isAdmin && <NewChannel onDone={async (id) => { await refresh(); go({ kind: 'channel', id }) }} />}
+        {channel && <ChannelView key={channel.id} channel={channel} label={labelOf(channel)} me={self} profiles={profiles} target={open.kind === 'channel' ? open.target : undefined} />}
+        {open.kind === 'home' && (
+          <HomePanel
+            me={self} profiles={profiles} online={online} store={store}
+            calls={(channels ?? []).flatMap((c) => { const members = calls.get(c.id); return members ? [{ id: c.id, label: labelOf(c), members, joined: callId === c.id }] : [] })}
+            onJoin={(id) => { go({ kind: 'channel', id }); joinCall(id) }} onMessage={(id) => void openDm(id)} onTasks={() => go({ kind: 'tasks' })}
+          />
+        )}
+        {open.kind === 'tasks' && <TaskBoard store={store} me={me} profiles={profiles} />}
+        {open.kind === 'search' && <SearchPanel me={me} channels={channels ?? []} profiles={profiles} onOpen={(m) => go({ kind: 'channel', id: m.channel_id, target: { id: m.id } })} />}
+        {open.kind === 'members' && <MembersPanel me={me} profiles={profiles} online={online} onMessage={(id) => void openDm(id)} onChange={() => void refresh()} />}
+        {open.kind === 'account' && <AccountPanel me={self} onChange={() => void refresh()} />}
+        {open.kind === 'new-channel' && isAdmin && <NewChannel onDone={async (id) => { await refresh(); go({ kind: 'channel', id }) }} />}
         </div>
-        {channels?.length === 0 && !open && <p className="p-6 text-sm text-fg-muted">There are no channels yet.{isAdmin ? ' Add one from the menu.' : ''}</p>}
       </main>
     </div>
   )

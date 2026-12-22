@@ -10,7 +10,7 @@ export type Profile = {
   created_at: string
   avatar_path?: string | null
 }
-export type Channel = { id: string; name: string; description: string; created_at: string }
+export type Channel = { id: string; name: string; description: string; created_at: string; dm_a?: string | null; dm_b?: string | null }
 export type Message = {
   id: number
   channel_id: string
@@ -22,7 +22,26 @@ export type Message = {
   media_type?: string | null
   media_width?: number | null
   media_height?: number | null
+  reply_to?: number | null
+  pinned_at?: string | null
 }
+export type Reaction = { id: number; message_id: number; user_id: string; emoji: string }
+export type Task = {
+  id: string
+  title: string
+  details: string
+  project: string
+  status: 'todo' | 'doing' | 'done'
+  assignee_id: string | null
+  due_on: string | null
+  created_by: string | null
+  created_at: string
+}
+export type TaskFields = Omit<Task, 'id' | 'created_by' | 'created_at'>
+export type Announcement = { id: string; body: string; author_id: string | null; created_at: string }
+
+/** Must match the list in supabase/setup.sql. */
+export const EMOJI = ['👍', '❤️', '😂', '🔥', '🎉', '👀', '😮', '✅'] as const
 
 type Table<Row, Insert, Update> = { Row: Row; Insert: Insert; Update: Update; Relationships: [] }
 type Database = {
@@ -30,11 +49,16 @@ type Database = {
     Tables: {
       profiles: Table<Profile, Record<string, never>, { display_name?: string; avatar_path?: string | null }>
       channels: Table<Channel, { name: string; description: string }, { name?: string; description?: string }>
-      messages: Table<Message, Pick<Message, 'channel_id' | 'body' | 'media_path' | 'media_type' | 'media_width' | 'media_height'>, { body: string }>
+      messages: Table<Message, Pick<Message, 'channel_id' | 'body' | 'media_path' | 'media_type' | 'media_width' | 'media_height' | 'reply_to'>, { body: string }>
+      reactions: Table<Reaction, { message_id: number; emoji: string }, Record<string, never>>
+      tasks: Table<Task, TaskFields, Partial<TaskFields>>
+      announcements: Table<Announcement, { body: string }, Record<string, never>>
     }
     Views: Record<string, never>
     Functions: {
       set_member: { Args: { member: string; new_role: Profile['role']; new_active: boolean }; Returns: undefined }
+      open_dm: { Args: { other: string }; Returns: string }
+      pin_message: { Args: { message: number; pinned: boolean }; Returns: undefined }
       save_push_device: { Args: { device_endpoint: string; device_p256dh: string; device_auth: string }; Returns: undefined }
       forget_push_device: { Args: { device_endpoint: string }; Returns: undefined }
     }
@@ -54,6 +78,7 @@ export const supabase = createClient<Database>(backend.url, backend.publishableK
 /** Turns a database error into something a person can act on. */
 export function explain(error: { code?: string; message: string }): string {
   if (error.code === '42501') return 'You don’t have permission to do that.'
+  if (['42P01', '42703', 'PGRST202', 'PGRST204', 'PGRST205'].includes(error.code ?? '')) return 'This needs the latest database script. Ask an admin to run it in Supabase.'
   if (error.code === '23505') return 'That name is already taken.'
   if (/fetch|network/i.test(error.message)) return 'Couldn’t reach the server. Check your connection and try again.'
   return 'Something went wrong. Please try again.'
@@ -65,3 +90,11 @@ export function personHue(id: string): number {
   for (const c of id) n = (n * 31 + c.charCodeAt(0)) % 360
   return n
 }
+
+/** The other person in a direct chat. */
+export const dmPartner = (c: Channel, me: string) => (c.dm_a === me ? c.dm_b : c.dm_a) ?? undefined
+
+export const channelLabel = (c: Channel, me: string, people: ReadonlyMap<string, Profile>) =>
+  c.dm_a ? people.get(dmPartner(c, me) ?? '')?.display_name ?? 'Former member' : `#${c.name}`
+
+export const preview = (m: Message) => m.body.replace(/```(?:[\w+-]*\n)?|\*\*|`/g, '').replace(/\s+/g, ' ').trim().slice(0, 140) || (m.media_type?.startsWith('video/') ? 'Sent a video' : 'Sent a picture')

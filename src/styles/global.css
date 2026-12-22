@@ -114,3 +114,12 @@
   }
   .link-underline:hover::after, .link-underline:focus-visible::after { transform: scaleX(1); }
 }
+
+/* Reactions in a staff call. With reduced motion they simply appear for a moment. */
+.call-burst { animation: call-burst 2.5s var(--ease-out-soft) both; }
+@keyframes call-burst {
+  0% { opacity: 0; transform: translateY(40%) scale(0.5); }
+  15%, 60% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-160%) scale(1.15); }
+}
+@media (prefers-reduced-motion: reduce) { .call-burst { animation: none; } }

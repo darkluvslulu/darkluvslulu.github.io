@@ -5,9 +5,10 @@ import { explain, supabase, type Profile } from './client'
 import { allowPopups, permission, play, saveAlerts, stopPopups, useAlerts } from './alerts'
 import { Avatar } from './Avatar'
 import { removeFiles, uploadAvatar } from './media'
+import { VoiceSettings } from './VoiceSettings'
 import { PasswordForm } from './PasswordForm'
 
-export function MembersPanel({ me, profiles, onChange }: { me: Profile; profiles: Profile[]; onChange: () => void }) {
+export function MembersPanel({ me, profiles, online, onMessage, onChange }: { me: Profile; profiles: Profile[]; online: ReadonlySet<string>; onMessage: (member: string) => void; onChange: () => void }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const isAdmin = me.role === 'admin'
@@ -28,11 +29,12 @@ export function MembersPanel({ me, profiles, onChange }: { me: Profile; profiles
       <ul className="max-w-2xl divide-y divide-line border-y border-line">
         {profiles.filter((p) => isAdmin || p.active).map((p) => (
           <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
-            <Avatar profile={p} />
+            <Avatar profile={p} online={p.active && online.has(p.id)} />
             <div className="mr-auto min-w-0">
               <p className="truncate text-sm font-medium">{p.display_name}{p.id === me.id && <span className="text-fg-muted"> (you)</span>}</p>
-              <p className="text-xs text-fg-muted">{!p.active ? 'No access' : p.role === 'admin' ? 'Admin' : 'Staff'}</p>
+              <p className="text-xs text-fg-muted">{!p.active ? 'No access' : p.role === 'admin' ? 'Admin' : 'Staff'}{p.active && online.has(p.id) && ' · Online'}</p>
             </div>
+            {p.active && p.id !== me.id && <button type="button" className={`${button} text-rose`} onClick={() => onMessage(p.id)}>Message</button>}
             {isAdmin && p.id !== me.id && (p.active ? (
               <>
                 {p.role === 'staff'
@@ -80,6 +82,8 @@ export function AccountPanel({ me, onChange }: { me: Profile; onChange: () => vo
           </div>
         </form>
         <AlertSettings />
+        <h2 className="mt-14 mb-5 text-xl">Calls on this device</h2>
+        <VoiceSettings />
         <h2 className="mt-14 mb-5 text-xl">Change password</h2>
         {passwordNote
           ? <p role="status" className="text-sm text-fg-muted">Your password has been changed.</p>

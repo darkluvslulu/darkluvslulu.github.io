@@ -77,6 +77,8 @@ claims a message was sent. No official ROZE email address is included in this re
 
 ## Staff portal (`/staff`)
 
+Besides channels, the portal has direct messages, replies, reactions, @mentions, pins, search, a task board, announcements and calls. Direct messages are limited to their two members by the database rules, but anyone with access to the Supabase dashboard can read them. After changing `supabase/setup.sql` or `supabase/functions/staff/index.ts`, run or deploy them again in Supabase by hand.
+
 Login and chat with admin approval, backed by Supabase. The page is static; the database rules in
 `supabase/setup.sql` decide who can read and write. The URL and publishable key in
 `src/data/backend.ts` are public by design. **Never commit the secret / `service_role` key.**

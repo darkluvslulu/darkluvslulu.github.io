@@ -118,3 +118,39 @@ export const play = (sound: keyof typeof SOUNDS) => void notes(SOUNDS[sound], 0.
 
 /** Rings for about half a minute, or until stopped. */
 export const ring = () => notes(Array.from({ length: 10 }, (_, i) => RING.map(([hertz, at, length]): Note => [hertz, at + i * 3, length])).flat(), 0.2)
+
+// ---------- Soundboard ----------
+
+type Blip = [hertz: number, at: number, length: number, shape?: OscillatorType, slideTo?: number]
+export const CLIPS = {
+  airhorn: { label: '📯 Air horn', blips: [0, 0.22, 0.44].flatMap((t): Blip[] => [[466, t, t === 0.44 ? 0.9 : 0.18, 'sawtooth'], [587, t, t === 0.44 ? 0.9 : 0.18, 'sawtooth']]) },
+  tada: { label: '🎉 Ta-da', blips: [[523, 0, 0.14, 'triangle'], [523, 0.18, 0.9, 'triangle'], [659, 0.18, 0.9, 'triangle'], [784, 0.18, 0.9, 'triangle'], [1047, 0.18, 0.9, 'triangle']] },
+  trombone: { label: '😩 Sad trombone', blips: [[311, 0, 0.32, 'sawtooth'], [294, 0.36, 0.32, 'sawtooth'], [277, 0.72, 0.32, 'sawtooth'], [262, 1.08, 1.1, 'sawtooth', 220]] },
+  drums: { label: '🥁 Ba dum tss', blips: [[190, 0, 0.16, 'triangle', 70], [150, 0.18, 0.18, 'triangle', 50], [6200, 0.48, 0.5, 'square', 5200], [7900, 0.48, 0.45, 'square', 7100], [9400, 0.48, 0.4, 'square', 8800]] },
+  coin: { label: '🪙 Coin', blips: [[988, 0, 0.09, 'square'], [1319, 0.09, 0.45, 'square']] },
+  laser: { label: '🔫 Laser', blips: [0, 0.16, 0.32].map((t): Blip => [1800, t, 0.15, 'square', 180]) },
+} satisfies Record<string, { label: string; blips: Blip[] }>
+export type Clip = keyof typeof CLIPS
+
+/** Follows the soundboard setting, not the alert sounds one. */
+export function playClip(clip: Clip) {
+  if (audio?.state !== 'running') return
+  const out = audio.createGain()
+  out.gain.value = 0.07
+  out.connect(audio.destination)
+  for (const [hertz, at, length, shape = 'sine', slideTo] of CLIPS[clip].blips as Blip[]) {
+    const start = audio.currentTime + 0.02 + at
+    const tone = audio.createOscillator()
+    const fade = audio.createGain()
+    tone.type = shape
+    tone.frequency.setValueAtTime(hertz, start)
+    if (slideTo) tone.frequency.exponentialRampToValueAtTime(slideTo, start + length)
+    fade.gain.setValueAtTime(0, start)
+    fade.gain.linearRampToValueAtTime(1, start + 0.01)
+    fade.gain.setValueAtTime(1, start + length * 0.6)
+    fade.gain.exponentialRampToValueAtTime(0.001, start + length)
+    tone.connect(fade).connect(out)
+    tone.start(start)
+    tone.stop(start + length)
+  }
+}

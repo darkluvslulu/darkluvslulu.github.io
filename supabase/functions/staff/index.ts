@@ -20,7 +20,8 @@ const PUBLISHABLE_KEY = 'sb_publishable_vluoz4YPx8-Kiupvwu8LIw_ZA6SQgQP' // publ
 const SITE = 'https://rozegroup.lol'
 
 type Bytes = Uint8Array<ArrayBuffer>
-interface Device { endpoint: string; p256dh: string; auth: string }
+interface Device { endpoint: string; p256dh: string; auth: string; profiles: { display_name: string } }
+interface Place { name: string; dm_a: string | null; dm_b: string | null }
 interface Note { title: string; body: string; tag: string; channel: string }
 
 const headers = {
@@ -93,7 +94,7 @@ async function derive(salt: Bytes, secret: Bytes, info: Bytes, length: number): 
 }
 
 /** Encrypts for one browser (RFC 8291), so the push service in between can't read it. */
-async function seal(device: Device, message: string): Promise<Bytes> {
+async function seal(device: Pick<Device, 'p256dh' | 'auth'>, message: string): Promise<Bytes> {
   const theirs = fromBase64url(device.p256dh)
   const theirKey = await crypto.subtle.importKey('raw', theirs, { name: 'ECDH', namedCurve: 'P-256' }, false, [])
   const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])
@@ -118,15 +119,17 @@ function isPushService(endpoint: string): boolean {
   }
 }
 
-async function notify(sender: string, note: Note, seconds: number): Promise<number> {
+/** A direct chat reaches only the other person; a channel reaches every other active member. */
+async function notify(sender: string, place: Place, noteFor: (name: string) => Note, seconds: number): Promise<number> {
+  const other = place.dm_a === sender ? place.dm_b : place.dm_a
+  if (place.dm_a && !isId(other)) return 0
   const devices = (await rowsOf<Device>(await admin(
-    `push_devices?select=endpoint,p256dh,auth,profiles!inner(active)&profiles.active=eq.true&user_id=neq.${sender}`,
+    `push_devices?select=endpoint,p256dh,auth,profiles!inner(active,display_name)&profiles.active=eq.true&user_id=neq.${sender}${place.dm_a ? `&user_id=eq.${other}` : ''}`,
   ))).filter((d) => isPushService(d.endpoint))
   if (devices.length === 0) return 0
 
   const { public_key, private_key } = await signingKey()
   const key = await crypto.subtle.importKey('jwk', private_key, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign'])
-  const message = JSON.stringify(note)
   const results = await Promise.allSettled(devices.map(async (device) => {
     const claims = { aud: new URL(device.endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: SITE }
     const sent = await fetch(device.endpoint, {
@@ -138,7 +141,7 @@ async function notify(sender: string, note: Note, seconds: number): Promise<numb
         'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream',
         ttl: String(seconds), urgency: 'high',
       },
-      body: await seal(device, message),
+      body: await seal(device, JSON.stringify(noteFor(device.profiles.display_name))),
     })
     // The browser was reset or notifications were switched off there.
     if (sent.status === 404 || sent.status === 410) await admin(`push_devices?endpoint=eq.${encodeURIComponent(device.endpoint)}`, { method: 'DELETE' })
@@ -170,23 +173,32 @@ Deno.serve(async (req) => {
 
     if (action === 'push-key') return reply(200, { key: (await signingKey()).public_key })
 
-    if (action === 'message') {
+    // Direct chats have their own action names, so an older copy of this function refuses them
+    // instead of telling everyone.
+    if (action === 'message' || action === 'dm-message') {
       if (!Number.isSafeInteger(body.message_id)) return reply(400, { error: 'message' })
-      const [m] = await read<{ channel_id: string; body: string; media_type: string | null; created_at: string; channels: { name: string } }>(
-        `messages?select=channel_id,body,media_type,created_at,channels(name)&id=eq.${String(body.message_id)}&author_id=eq.${user}`)
+      const [m] = await read<{ channel_id: string; body: string; media_type: string | null; created_at: string; channels: Place }>(
+        `messages?select=channel_id,body,media_type,created_at,channels(name,dm_a,dm_b)&id=eq.${String(body.message_id)}&author_id=eq.${user}`)
       // Only the author, and only for a new message.
       if (!m || Date.now() - Date.parse(m.created_at) > 5 * 60_000) return reply(403, { error: 'access' })
       const words = m.body || (m.media_type?.startsWith('video/') ? 'Sent a video' : 'Sent a picture')
-      const sent = await notify(user, { title: `${me.display_name} in #${m.channels.name}`, body: words.slice(0, 140), tag: `chat-${m.channel_id}`, channel: m.channel_id }, 24 * 3600)
+      const said = m.body.toLowerCase()
+      const sent = await notify(user, m.channels, (name) => ({
+        title: m.channels.dm_a ? me.display_name
+          : `${me.display_name} ${said.includes(`@${name.toLowerCase()}`) || said.includes('@everyone') ? 'mentioned you ' : ''}in #${m.channels.name}`,
+        body: words.slice(0, 140), tag: `chat-${m.channel_id}`, channel: m.channel_id,
+      }), 24 * 3600)
       return reply(200, { sent })
     }
 
     if (!isId(body.channel_id)) return reply(400, { error: 'channel' })
-    const [channel] = await read<{ name: string }>(`channels?select=name&id=eq.${body.channel_id}`)
+    const [channel] = await read<Place>(`channels?select=name,dm_a,dm_b&id=eq.${body.channel_id}`)
     if (!channel) return reply(403, { error: 'access' })
 
-    if (action === 'call-started') {
-      const sent = await notify(user, { title: `${me.display_name} started a call in #${channel.name}`, body: 'Click to open the portal and join.', tag: `call-${body.channel_id}`, channel: body.channel_id }, 60)
+    if (action === 'call-started' || action === 'dm-call') {
+      const channelId = body.channel_id
+      const tag = `call-${channelId}`
+      const sent = await notify(user, channel, () => ({ title: channel.dm_a ? `${me.display_name} is calling you` : `${me.display_name} started a call in #${channel.name}`, body: 'Click to open the portal and join.', tag, channel: channelId }), 60)
       return reply(200, { sent })
     }
 

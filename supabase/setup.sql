@@ -66,6 +66,49 @@ alter table public.messages
       and media_height between 1 and 20000
     )
   );
+-- A direct chat between two members is a channel only those two can see.
+alter table public.channels
+  add column if not exists dm_a uuid references public.profiles (id) on delete cascade,
+  add column if not exists dm_b uuid references public.profiles (id) on delete cascade;
+alter table public.channels drop constraint if exists channels_dm_check;
+alter table public.channels add constraint channels_dm_check check ((dm_a is null and dm_b is null) or dm_a < dm_b);
+create unique index if not exists channels_dm_key on public.channels (dm_a, dm_b);
+
+-- Replies stay within their channel. Pins are set through pin_message below.
+alter table public.messages add column if not exists reply_to bigint, add column if not exists pinned_at timestamptz;
+create unique index if not exists messages_id_channel_key on public.messages (id, channel_id);
+alter table public.messages drop constraint if exists messages_reply_fkey;
+alter table public.messages add constraint messages_reply_fkey
+  foreign key (reply_to, channel_id) references public.messages (id, channel_id) on delete set null (reply_to);
+create index if not exists messages_reply_idx on public.messages (reply_to) where reply_to is not null;
+create index if not exists messages_pinned_idx on public.messages (channel_id) where pinned_at is not null;
+
+create table if not exists public.reactions (
+  id         bigint generated always as identity primary key,
+  message_id bigint not null references public.messages (id) on delete cascade,
+  user_id    uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  emoji      text not null check (emoji in ('👍', '❤️', '😂', '🔥', '🎉', '👀', '😮', '✅')),
+  unique (message_id, user_id, emoji)
+);
+
+create table if not exists public.tasks (
+  id          uuid primary key default gen_random_uuid(),
+  title       text not null check (btrim(title) <> '' and char_length(title) <= 200),
+  details     text not null default '' check (char_length(details) <= 4000),
+  project     text not null default '' check (char_length(project) <= 32),
+  status      text not null default 'todo' check (status in ('todo', 'doing', 'done')),
+  assignee_id uuid references public.profiles (id) on delete set null,
+  due_on      date,
+  created_by  uuid default auth.uid() references public.profiles (id) on delete set null,
+  created_at  timestamptz not null default now()
+);
+
+create table if not exists public.announcements (
+  id         uuid primary key default gen_random_uuid(),
+  body       text not null check (btrim(body) <> '' and char_length(body) <= 2000),
+  author_id  uuid default auth.uid() references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now()
+);
 create index if not exists messages_channel_idx on public.messages (channel_id, id desc);
 create index if not exists messages_author_idx on public.messages (author_id);
 
@@ -83,6 +126,34 @@ $$;
 create or replace function private.is_admin() returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.profiles where id = auth.uid() and active and role = 'admin')
+$$;
+
+create or replace function private.can_see_channel(channel uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select private.is_active() and exists (
+    select 1 from public.channels where id = channel and (dm_a is null or auth.uid() in (dm_a, dm_b)))
+$$;
+
+-- A shared file is as private as the message it is in. Profile pictures are for every member.
+-- Files left without a message are visible to admins, so that they can be cleaned up.
+create or replace function private.can_see_file(file text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select private.is_active() and (
+    split_part(file, '/', 1) = auth.uid()::text
+    or exists (select 1 from public.profiles where avatar_path = file)
+    or exists (select 1 from public.messages where media_path = file and private.can_see_channel(channel_id))
+    or (private.is_admin() and not exists (select 1 from public.messages where media_path = file)))
+$$;
+
+-- Live topics: who is online, who is in a call, and typing and call reactions per channel.
+create or replace function private.can_use_topic(topic text, kind text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select case
+    when topic in ('calls', 'online') then kind = 'presence' and private.is_active()
+    when topic ~ '^(chat|call):[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+      then kind = 'broadcast' and private.can_see_channel(split_part(topic, ':', 2)::uuid)
+    else false
+  end
 $$;
 
 -- Anyone may sign up, so a new account gets a profile with NO access until an admin approves it.
@@ -110,7 +181,8 @@ end
 $$;
 
 revoke all on all functions in schema private from public;
-grant execute on function private.is_active(), private.is_admin() to authenticated;
+grant execute on function private.is_active(), private.is_admin(), private.can_see_channel(uuid),
+  private.can_see_file(text), private.can_use_topic(text, text) to authenticated;
 
 -- Only verified emails count, so junk sign-ups never reach the member list.
 drop trigger if exists on_staff_user_confirmed on auth.users;
@@ -157,18 +229,54 @@ $$;
 revoke all on function public.set_member(uuid, text, boolean) from public, anon;
 grant execute on function public.set_member(uuid, text, boolean) to authenticated;
 
+-- Opens the direct chat with someone, making it the first time.
+create or replace function public.open_dm(other uuid) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare me uuid := auth.uid(); found_id uuid;
+begin
+  if not private.is_active() or other = me
+     or not exists (select 1 from public.profiles where id = other and active) then
+    raise exception 'Not allowed' using errcode = '42501';
+  end if;
+  insert into public.channels (name, dm_a, dm_b)
+  values ('dm-' || left(replace(gen_random_uuid()::text, '-', ''), 29), least(me, other), greatest(me, other))
+  on conflict (dm_a, dm_b) do nothing;
+  select id into found_id from public.channels where dm_a = least(me, other) and dm_b = greatest(me, other);
+  return found_id;
+end
+$$;
+
+create or replace function public.pin_message(message bigint, pinned boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.messages set pinned_at = case when pinned then now() end
+  where id = message and private.can_see_channel(channel_id);
+  if not found then raise exception 'Not allowed' using errcode = '42501'; end if;
+end
+$$;
+revoke all on function public.open_dm(uuid), public.pin_message(bigint, boolean) from public, anon;
+grant execute on function public.open_dm(uuid), public.pin_message(bigint, boolean) to authenticated;
+
 -- ---------- Access rules ----------------------------------------------------
 
 alter table public.profiles enable row level security;
 alter table public.channels enable row level security;
 alter table public.messages enable row level security;
+alter table public.reactions enable row level security;
+alter table public.tasks enable row level security;
+alter table public.announcements enable row level security;
 
 -- Start from nothing, then allow only what the portal needs. Logged-out visitors get nothing.
-revoke all on public.profiles, public.channels, public.messages from public, anon, authenticated;
-grant select on public.profiles, public.channels, public.messages to authenticated;
+revoke all on public.profiles, public.channels, public.messages, public.reactions, public.tasks, public.announcements
+  from public, anon, authenticated;
+grant select on public.profiles, public.channels, public.messages, public.reactions, public.tasks, public.announcements to authenticated;
+grant insert (message_id, emoji), delete on public.reactions to authenticated;
+grant insert (title, details, project, status, assignee_id, due_on), update (title, details, project, status, assignee_id, due_on), delete
+  on public.tasks to authenticated;
+grant insert (body), delete on public.announcements to authenticated;
 grant update (display_name, avatar_path) on public.profiles to authenticated;
 grant insert (name, description), update (name, description), delete on public.channels to authenticated;
-grant insert (channel_id, body, media_path, media_type, media_width, media_height), update (body), delete on public.messages to authenticated;
+grant insert (channel_id, body, media_path, media_type, media_width, media_height, reply_to), update (body), delete on public.messages to authenticated;
 
 drop policy if exists "read profiles" on public.profiles;
 create policy "read profiles" on public.profiles for select to authenticated
@@ -182,7 +290,7 @@ create policy "rename self" on public.profiles for update to authenticated
 
 drop policy if exists "read channels" on public.channels;
 create policy "read channels" on public.channels for select to authenticated
-  using ((select private.is_active()));
+  using ((select private.is_active()) and (dm_a is null or (select auth.uid()) in (dm_a, dm_b)));
 
 drop policy if exists "admins add channels" on public.channels;
 create policy "admins add channels" on public.channels for insert to authenticated
@@ -190,20 +298,21 @@ create policy "admins add channels" on public.channels for insert to authenticat
 
 drop policy if exists "admins edit channels" on public.channels;
 create policy "admins edit channels" on public.channels for update to authenticated
-  using ((select private.is_admin())) with check ((select private.is_admin()));
+  using ((select private.is_admin()) and dm_a is null) with check ((select private.is_admin()) and dm_a is null);
 
 drop policy if exists "admins delete channels" on public.channels;
 create policy "admins delete channels" on public.channels for delete to authenticated
-  using ((select private.is_admin()));
+  using ((select private.is_admin()) and dm_a is null);
 
 drop policy if exists "read messages" on public.messages;
 create policy "read messages" on public.messages for select to authenticated
-  using ((select private.is_active()));
+  using ((select private.is_active()) and channel_id in (select id from public.channels)); -- only channels they can read
 
 drop policy if exists "post as self" on public.messages;
 create policy "post as self" on public.messages for insert to authenticated
   with check (
     author_id = (select auth.uid()) and (select private.is_active())
+    and channel_id in (select id from public.channels)
     -- Only files from your own folder can be attached.
     and (media_path is null or split_part(media_path, '/', 1) = (select auth.uid())::text)
   );
@@ -215,7 +324,39 @@ create policy "edit own messages" on public.messages for update to authenticated
 
 drop policy if exists "delete own or as admin" on public.messages;
 create policy "delete own or as admin" on public.messages for delete to authenticated
-  using ((author_id = (select auth.uid()) and (select private.is_active())) or (select private.is_admin()));
+  using ((author_id = (select auth.uid()) and (select private.is_active())) or ((select private.is_admin()) and channel_id in (select id from public.channels where dm_a is null)));
+
+drop policy if exists "read reactions" on public.reactions;
+create policy "read reactions" on public.reactions for select to authenticated
+  using (message_id in (select id from public.messages where id = message_id));
+
+drop policy if exists "react as self" on public.reactions;
+create policy "react as self" on public.reactions for insert to authenticated
+  with check (user_id = (select auth.uid()) and exists (select 1 from public.messages m where m.id = message_id));
+
+drop policy if exists "take back own reactions" on public.reactions;
+create policy "take back own reactions" on public.reactions for delete to authenticated
+  using (user_id = (select auth.uid()) and (select private.is_active()));
+
+drop policy if exists "read tasks" on public.tasks;
+create policy "read tasks" on public.tasks for select to authenticated using ((select private.is_active()));
+drop policy if exists "add tasks" on public.tasks;
+create policy "add tasks" on public.tasks for insert to authenticated
+  with check (created_by = (select auth.uid()) and (select private.is_active()));
+drop policy if exists "change tasks" on public.tasks;
+create policy "change tasks" on public.tasks for update to authenticated
+  using ((select private.is_active())) with check ((select private.is_active()));
+drop policy if exists "delete own tasks or as admin" on public.tasks;
+create policy "delete own tasks or as admin" on public.tasks for delete to authenticated
+  using ((created_by = (select auth.uid()) and (select private.is_active())) or (select private.is_admin()));
+
+drop policy if exists "read announcements" on public.announcements;
+create policy "read announcements" on public.announcements for select to authenticated using ((select private.is_active()));
+drop policy if exists "admins announce" on public.announcements;
+create policy "admins announce" on public.announcements for insert to authenticated
+  with check (author_id = (select auth.uid()) and (select private.is_admin()));
+drop policy if exists "admins delete announcements" on public.announcements;
+create policy "admins delete announcements" on public.announcements for delete to authenticated using ((select private.is_admin()));
 
 -- ---------- Pictures and videos ----------------------------------------------
 
@@ -229,7 +370,7 @@ on conflict (id) do update
 
 drop policy if exists "staff view chat media" on storage.objects;
 create policy "staff view chat media" on storage.objects for select to authenticated
-  using (bucket_id = 'chat-media' and (select private.is_active()));
+  using (bucket_id = 'chat-media' and private.can_see_file(name));
 
 drop policy if exists "staff upload to own folder" on storage.objects;
 create policy "staff upload to own folder" on storage.objects for insert to authenticated
@@ -246,7 +387,7 @@ create policy "staff delete own media, admins any" on storage.objects for delete
 do $$
 declare t text;
 begin
-  foreach t in array array['profiles', 'channels', 'messages'] loop
+  foreach t in array array['profiles', 'channels', 'messages', 'reactions', 'tasks', 'announcements'] loop
     if not exists (select 1 from pg_publication_tables
                    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);
@@ -255,14 +396,14 @@ begin
 end
 $$;
 
--- Who is in a call is shared live between approved members only (the private "calls" topic).
+-- Live signals between approved members only; private.can_use_topic says who may use which.
 drop policy if exists "staff see who is in calls" on realtime.messages;
 create policy "staff see who is in calls" on realtime.messages for select to authenticated
-  using ((select realtime.topic()) = 'calls' and extension = 'presence' and (select private.is_active()));
+  using (private.can_use_topic((select realtime.topic()), extension));
 
 drop policy if exists "staff announce their calls" on realtime.messages;
 create policy "staff announce their calls" on realtime.messages for insert to authenticated
-  with check ((select realtime.topic()) = 'calls' and extension = 'presence' and (select private.is_active()));
+  with check (private.can_use_topic((select realtime.topic()), extension));
 
 -- ---------- Notifications while the portal is closed --------------------------
 -- Members can't read these tables at all; only the staff Edge Function can.

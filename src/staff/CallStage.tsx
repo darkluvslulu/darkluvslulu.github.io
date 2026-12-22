@@ -3,11 +3,12 @@ import { ConnectionQuality, Track, type Participant, type RemoteTrack, type Room
 import { Maximize, MicOff, MonitorUp, TriangleAlert } from 'lucide-react'
 import { personHue, type Profile } from './client'
 import { Avatar } from './Avatar'
+import type { Burst } from './useCallSignals'
 
 interface Item { key: string; person: Participant; screen?: MediaTrack }
 
 /** Everyone in the call, as large as fits. One tile can take the stage; a shared screen does so by itself. */
-export function CallStage({ room, people }: { room: Room; people: ReadonlyMap<string, Profile> }) {
+export function CallStage({ room, people, hands, bursts }: { room: Room; people: ReadonlyMap<string, Profile>; hands: ReadonlySet<string>; bursts: Burst[] }) {
   // undefined: nothing chosen yet, so a shared screen leads. null: the person asked for the grid.
   const [chosen, setChosen] = useState<string | null>()
   const me = room.localParticipant
@@ -23,7 +24,7 @@ export function CallStage({ room, people }: { room: Room; people: ReadonlyMap<st
   const width = useTileWidth(area, items.length, lead !== undefined)
   const tile = (item: Item, size: Size) => {
     const profile = people.get(item.person.identity)
-    return <Tile item={item} profile={profile} own={item.person === me} size={size} onPick={() => setChosen(size === 'lead' ? null : item.key)} />
+    return <Tile item={item} profile={profile} own={item.person === me} size={size} hand={!item.screen && hands.has(item.person.identity)} bursts={item.screen ? [] : bursts.filter((b) => b.by === item.person.identity)} onPick={() => setChosen(size === 'lead' ? null : item.key)} />
   }
 
   if (lead) {
@@ -72,7 +73,7 @@ function useTileWidth(area: React.RefObject<HTMLElement | null>, count: number, 
 
 type Size = 'grid' | 'lead' | 'strip'
 
-function Tile({ item, profile, own, size, onPick }: { item: Item; profile: Profile | undefined; own: boolean; size: Size; onPick: () => void }) {
+function Tile({ item, profile, own, size, hand, bursts, onPick }: { item: Item; profile: Profile | undefined; own: boolean; size: Size; hand: boolean; bursts: Burst[]; onPick: () => void }) {
   const box = useRef<HTMLDivElement>(null)
   const { person, screen } = item
   const name = profile?.display_name ?? 'Member'
@@ -100,8 +101,12 @@ function Tile({ item, profile, own, size, onPick }: { item: Item; profile: Profi
         <span className="truncate">{label}</span>
         {weak && <TriangleAlert aria-label="Weak connection" className="size-3.5 shrink-0 text-[#f0a3ab]" strokeWidth={2} />}
       </p>
+      {hand && <span role="img" aria-label={`${name} has a hand up`} className={`pointer-events-none absolute rounded-full bg-black/60 ${small ? 'top-1 left-1 px-1 text-sm' : 'top-2 left-2 px-2 py-0.5 text-xl md:text-2xl'}`}>✋</span>}
+      <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-1/4 flex justify-center gap-1">
+        {bursts.map((b) => <span key={b.id} className={`call-burst ${small ? 'text-2xl' : 'text-4xl md:text-5xl'}`}>{b.emoji}</span>)}
+      </span>
       {picture && !small && (
-        <button type="button" aria-label={`${label}, full screen`} onClick={() => void (document.fullscreenElement ? document.exitFullscreen() : box.current?.requestFullscreen?.())} className="absolute top-2.5 right-2.5 grid size-10 place-items-center rounded-full bg-black/60 text-fg hover:bg-surface">
+        <button type="button" aria-label={`${label}, full screen`} onClick={() => void (document.fullscreenElement ? document.exitFullscreen() : box.current?.requestFullscreen?.().catch(() => undefined))} className="absolute top-2.5 right-2.5 grid size-10 place-items-center rounded-full bg-black/60 text-fg hover:bg-surface">
           <Maximize aria-hidden="true" className="size-4" strokeWidth={1.5} />
         </button>
       )}
@@ -121,12 +126,12 @@ function Picture({ track, mirrored, className }: { track: MediaTrack; mirrored: 
 }
 
 /** What the others are saying and sharing. Kept apart from the tiles, so rearranging them never cuts the sound. */
-export function CallSound({ room }: { room: Room }): ReactNode {
+export function CallSound({ room, silent }: { room: Room; silent: boolean }): ReactNode {
   return [...room.remoteParticipants.values()].flatMap((p) =>
-    [...p.trackPublications.values()].flatMap((t) => (t.track?.kind === Track.Kind.Audio ? [<Sound key={t.track.sid} track={t.track as RemoteTrack} />] : [])))
+    [...p.trackPublications.values()].flatMap((t) => (t.track?.kind === Track.Kind.Audio ? [<Sound key={t.track.sid} track={t.track as RemoteTrack} silent={silent} />] : [])))
 }
 
-function Sound({ track }: { track: RemoteTrack }) {
+function Sound({ track, silent }: { track: RemoteTrack; silent: boolean }) {
   const el = useRef<HTMLAudioElement>(null)
   useEffect(() => {
     const audio = el.current
@@ -134,6 +139,7 @@ function Sound({ track }: { track: RemoteTrack }) {
     track.attach(audio)
     return () => void track.detach(audio)
   }, [track])
+  useEffect(() => { if (el.current) el.current.muted = silent }, [track, silent])
   return <audio ref={el} autoPlay />
 }
 

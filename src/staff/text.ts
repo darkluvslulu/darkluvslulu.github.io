@@ -1,0 +1,26 @@
+import type { Profile } from './client'
+
+/** Finds @names, longest first so that "@Ann Lee" wins over "@Ann". */
+export function mentionPattern(names: string[]): RegExp {
+  const safe = [...names, 'everyone'].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  return new RegExp(`(@(?:${safe.join('|')})(?![\\p{L}\\p{N}_]))`, 'giu')
+}
+
+export const mentions = (body: string, name: string) => mentionPattern([name]).test(body)
+
+/** What is being typed after an @ at the caret, if anything. */
+export const mentionAt = (text: string, caret: number): { start: number; query: string } | undefined => {
+  const m = /(?:^|\s)@([^\s@][^@\n]{0,39})?$/.exec(text.slice(0, caret))
+  return m ? { start: caret - (m[1]?.length ?? 0) - 1, query: (m[1] ?? '').toLowerCase() } : undefined
+}
+
+export const mentionMatches = (query: string, profiles: Profile[], me: string): string[] =>
+  [...profiles.filter((p) => p.active && p.id !== me).map((p) => p.display_name), 'everyone'].filter((n) => n.toLowerCase().startsWith(query)).slice(0, 6)
+
+const shortDay = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' })
+
+export function dueText(due: string): { text: string; late: boolean } {
+  const now = new Date()
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  return { text: due === today ? 'Today' : shortDay.format(new Date(`${due}T12:00`)), late: due < today }
+}
