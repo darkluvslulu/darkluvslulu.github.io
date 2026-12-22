@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { Hash, LogOut, Menu, Plus, Settings, Users, X } from 'lucide-react'
+import { Hash, LogOut, Menu, Plus, Users, X } from 'lucide-react'
 import { TextField } from '../components/ui/Field'
 import { Wordmark } from '../components/ui/Wordmark'
 import { buttonClass } from '../lib/button'
 import { explain, supabase, type Channel, type Profile } from './client'
 import { removeFiles } from './media'
+import { Avatar } from './Avatar'
 import { AccountPanel, MembersPanel } from './Panels'
 import { ChannelView } from './ChannelView'
 
@@ -21,6 +22,8 @@ export function Workspace({ me }: { me: Profile }) {
   const [error, setError] = useState('')
   const [online, setOnline] = useState(true)
   const isAdmin = me.role === 'admin'
+  // The refreshed copy, so a new name or picture shows even without live updates.
+  const self = profiles.find((p) => p.id === me.id) ?? me
 
   // Falls back to the first channel at the start, or when the open one is deleted.
   const open: View | undefined =
@@ -108,7 +111,7 @@ export function Workspace({ me }: { me: Profile }) {
             {waiting > 0 && <span className="ml-auto text-xs text-rose">{waiting} without access</span>}
           </button>
           <button type="button" onClick={() => go({ kind: 'account' })} className={navClass(open?.kind === 'account')}>
-            <Settings aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.5} /> <span className="truncate">{me.display_name}</span>
+            <Avatar profile={self} className="-ml-1 size-6 text-xs" /> <span className="-ml-1 truncate">{self.display_name}</span><span className="sr-only">, your account</span>
           </button>
           <button type="button" onClick={() => void supabase.auth.signOut({ scope: 'local' })} className={navClass(false)}>
             <LogOut aria-hidden="true" className="size-4" strokeWidth={1.5} /> Sign out
@@ -131,7 +134,7 @@ export function Workspace({ me }: { me: Profile }) {
         {error && <p role="alert" className="border-b border-line px-6 py-2 text-sm text-[#e8b4b4]">{error}</p>}
         {channel && <ChannelView key={channel.id} channel={channel} me={me} profiles={profiles} />}
         {open?.kind === 'members' && <MembersPanel me={me} profiles={profiles} onChange={() => void refresh()} />}
-        {open?.kind === 'account' && <AccountPanel me={me} />}
+        {open?.kind === 'account' && <AccountPanel me={self} onChange={() => void refresh()} />}
         {open?.kind === 'new-channel' && isAdmin && <NewChannel onDone={async (id) => { await refresh(); go({ kind: 'channel', id }) }} />}
         {channels?.length === 0 && !open && <p className="p-6 text-sm text-fg-muted">There are no channels yet.{isAdmin ? ' Add one from the menu.' : ''}</p>}
       </main>

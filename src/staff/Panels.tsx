@@ -1,7 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { TextField } from '../components/ui/Field'
 import { buttonClass } from '../lib/button'
 import { explain, supabase, type Profile } from './client'
+import { Avatar } from './Avatar'
+import { removeFiles, uploadAvatar } from './media'
 import { PasswordForm } from './PasswordForm'
 
 export function MembersPanel({ me, profiles, onChange }: { me: Profile; profiles: Profile[]; onChange: () => void }) {
@@ -24,7 +26,8 @@ export function MembersPanel({ me, profiles, onChange }: { me: Profile; profiles
       {error && <p role="alert" className="mb-4 text-sm text-[#e8b4b4]">{error}</p>}
       <ul className="max-w-2xl divide-y divide-line border-y border-line">
         {profiles.filter((p) => isAdmin || p.active).map((p) => (
-          <li key={p.id} className="flex flex-wrap items-center gap-x-6 gap-y-1 py-3">
+          <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
+            <Avatar profile={p} />
             <div className="mr-auto min-w-0">
               <p className="truncate text-sm font-medium">{p.display_name}{p.id === me.id && <span className="text-fg-muted"> (you)</span>}</p>
               <p className="text-xs text-fg-muted">{!p.active ? 'No access' : p.role === 'admin' ? 'Admin' : 'Staff'}</p>
@@ -47,7 +50,7 @@ export function MembersPanel({ me, profiles, onChange }: { me: Profile; profiles
   )
 }
 
-export function AccountPanel({ me }: { me: Profile }) {
+export function AccountPanel({ me, onChange }: { me: Profile; onChange: () => void }) {
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
   const [passwordNote, setPasswordNote] = useState(false)
@@ -59,12 +62,15 @@ export function AccountPanel({ me }: { me: Profile }) {
     if (!display_name) return setError('Enter a name.')
     const { error: failed } = await supabase.from('profiles').update({ display_name }).eq('id', me.id)
     setError(failed ? explain(failed) : '')
-    if (!failed) setNote('Name saved.')
+    if (failed) return
+    setNote('Name saved.')
+    onChange()
   }
 
   return (
     <div className="flex-1 overflow-y-auto p-6">
       <div className="max-w-md">
+        <AvatarForm me={me} onChange={onChange} />
         <form onSubmit={(e) => void rename(e)} className="space-y-5">
           <TextField label="Display name" name="display-name" defaultValue={me.display_name} maxLength={40} autoComplete="nickname" error={error || undefined} required />
           <div className="flex items-center gap-4">
@@ -77,6 +83,51 @@ export function AccountPanel({ me }: { me: Profile }) {
           ? <p role="status" className="text-sm text-fg-muted">Your password has been changed.</p>
           : <PasswordForm askCurrent onDone={() => setPasswordNote(true)} />}
       </div>
+    </div>
+  )
+}
+
+function AvatarForm({ me, onChange }: { me: Profile; onChange: () => void }) {
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const picker = useRef<HTMLInputElement>(null)
+
+  const save = async (path: string | null): Promise<boolean> => {
+    const { error: failed } = await supabase.from('profiles').update({ avatar_path: path }).eq('id', me.id)
+    if (failed) { setError(explain(failed)); return false }
+    if (me.avatar_path) await removeFiles([me.avatar_path])
+    onChange()
+    return true
+  }
+  const change = async (file: File | undefined) => {
+    if (!file) return
+    setBusy(true)
+    setError('')
+    const sent = await uploadAvatar(file, me.id)
+    if ('error' in sent) setError(sent.error)
+    else if (!(await save(sent.path))) await removeFiles([sent.path])
+    setBusy(false)
+  }
+  const remove = async () => {
+    setBusy(true)
+    setError('')
+    await save(null)
+    setBusy(false)
+  }
+
+  return (
+    <div className="mb-12">
+      <div className="flex items-center gap-5">
+        <Avatar profile={me} className="size-20 text-2xl" />
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <input ref={picker} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={(e) => { void change(e.target.files?.[0]); e.target.value = '' }} />
+          <button type="button" disabled={busy} onClick={() => picker.current?.click()} className={`${buttonClass('secondary')} disabled:opacity-60`}>
+            {busy ? 'Saving…' : me.avatar_path ? 'Change picture' : 'Add a picture'}
+          </button>
+          {me.avatar_path && <button type="button" disabled={busy} onClick={() => void remove()} className="min-h-11 text-sm text-fg-muted hover:text-fg disabled:opacity-50">Remove</button>}
+        </div>
+      </div>
+      {error && <p role="alert" className="mt-4 text-sm text-[#e8b4b4]">{error}</p>}
     </div>
   )
 }

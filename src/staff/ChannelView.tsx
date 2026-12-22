@@ -137,7 +137,7 @@ export function ChannelView({ channel, me, profiles }: { channel: Channel; me: P
     }
   }
 
-  const names = new Map(profiles.map((p) => [p.id, p.display_name]))
+  const people = new Map(profiles.map((p) => [p.id, p]))
   return (
     <>
       <div
@@ -154,7 +154,7 @@ export function ChannelView({ channel, me, profiles }: { channel: Channel; me: P
               key={m.id}
               message={m}
               previous={messages[i - 1]}
-              author={m.author_id ? (names.get(m.author_id) ?? 'Unknown member') : 'Former member'}
+              profile={m.author_id ? people.get(m.author_id) : undefined}
               mine={m.author_id === me.id}
               isAdmin={me.role === 'admin'}
               onEdited={(next) => setMessages((current) => current?.map((x) => (x.id === next.id ? next : x)))}

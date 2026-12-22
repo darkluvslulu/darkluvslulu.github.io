@@ -8,6 +8,7 @@ export type Profile = {
   role: 'admin' | 'staff'
   active: boolean
   created_at: string
+  avatar_path?: string | null
 }
 export type Channel = { id: string; name: string; description: string; created_at: string }
 export type Message = {
@@ -27,7 +28,7 @@ type Table<Row, Insert, Update> = { Row: Row; Insert: Insert; Update: Update; Re
 type Database = {
   public: {
     Tables: {
-      profiles: Table<Profile, Record<string, never>, { display_name: string }>
+      profiles: Table<Profile, Record<string, never>, { display_name?: string; avatar_path?: string | null }>
       channels: Table<Channel, { name: string; description: string }, { name?: string; description?: string }>
       messages: Table<Message, Pick<Message, 'channel_id' | 'body' | 'media_path' | 'media_type' | 'media_width' | 'media_height'>, { body: string }>
     }

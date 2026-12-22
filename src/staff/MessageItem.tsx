@@ -1,12 +1,13 @@
 import { useState, type KeyboardEvent } from 'react'
+import { Avatar } from './Avatar'
 import { Attachment } from './Attachment'
 import { removeFiles } from './media'
-import { explain, supabase, type Message } from './client'
+import { explain, supabase, type Message, type Profile } from './client'
 
 interface Props {
   message: Message
   previous: Message | undefined
-  author: string
+  profile: Profile | undefined
   mine: boolean
   isAdmin: boolean
   onEdited: (m: Message) => void
@@ -24,9 +25,10 @@ function Body({ text }: { text: string }) {
     i % 2 ? <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="text-rose underline underline-offset-2 hover:text-fg">{part}</a> : part)
 }
 
-export function MessageItem({ message, previous, author, mine, isAdmin, onEdited, onDeleted, onError }: Props) {
+export function MessageItem({ message, previous, profile, mine, isAdmin, onEdited, onDeleted, onError }: Props) {
   const [draft, setDraft] = useState<string>()
   const [busy, setBusy] = useState(false)
+  const author = profile?.display_name ?? (message.author_id ? 'Unknown member' : 'Former member')
   const at = new Date(message.created_at)
   const before = previous && new Date(previous.created_at)
   const newDay = before?.toDateString() !== at.toDateString()
@@ -62,7 +64,9 @@ export function MessageItem({ message, previous, author, mine, isAdmin, onEdited
   return (
     <li>
       {newDay && <p className="my-6 text-center text-xs text-fg-muted first:mt-0">{day.format(at)}</p>}
-      <div className={`group relative rounded-lg px-3 py-1 hover:bg-bg-2 ${grouped ? '' : 'mt-3'}`}>
+      <div className={`group relative flex gap-3 rounded-lg px-3 py-1 hover:bg-bg-2 ${grouped ? '' : 'mt-3'}`}>
+        {grouped ? <span className="w-9 shrink-0" /> : <Avatar profile={profile} className="mt-0.5 size-9 text-sm" />}
+        <div className="min-w-0 flex-1">
         {!grouped && (
           <p className="flex items-baseline gap-2">
             <span className="text-sm font-medium text-highlight">{author}</span>
@@ -93,6 +97,7 @@ export function MessageItem({ message, previous, author, mine, isAdmin, onEdited
             <button type="button" onClick={() => void remove()} className={action}>Delete</button>
           </div>
         )}
+        </div>
       </div>
     </li>
   )

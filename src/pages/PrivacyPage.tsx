@@ -11,7 +11,7 @@ export default function PrivacyPage() {
       <h2>Contact form</h2>
       <p>If you use the <Link to="/contact">contact form</Link>, the details you enter (name, email, subject and message) are used only to read and reply to your enquiry. Depending on configuration, they are either sent to the form’s delivery service or placed into a draft in your own email app — nothing is transmitted until you send it.</p>
       <h2>Accounts</h2>
-      <p>Members sign in to a private area of this site. If you create an account, your email address, chosen display name, messages and any pictures or videos you share are stored with Supabase, our database provider. If you sign in with Google, we ask Google only for your email address. Other members see only your display name and what you share in the chat; ROZE’s administrators can see the rest. A sign-in token is kept in your browser until you sign out. None of this applies to visitors without an account.</p>
+      <p>Members sign in to a private area of this site. If you create an account, your email address, chosen display name, messages and any pictures or videos you share are stored with Supabase, our database provider. If you sign in with Google, we ask Google only for your email address. Other members see only your display name, profile picture and what you share in the chat; ROZE’s administrators can see the rest. A sign-in token is kept in your browser until you sign out. None of this applies to visitors without an account.</p>
       <h2>Your rights</h2>
       <p>You can ask us to access, correct or delete information you have sent us by contacting us through the same channel you used.</p>
       <h2>Changes</h2>

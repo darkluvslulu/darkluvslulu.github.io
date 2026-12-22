@@ -19,6 +19,14 @@ create table if not exists public.profiles (
 -- Nobody can take a name that is already in use.
 create unique index if not exists profiles_display_name_key on public.profiles (lower(display_name));
 
+-- Profile picture: a file in the member's own folder of the private bucket set up below.
+alter table public.profiles add column if not exists avatar_path text;
+alter table public.profiles drop constraint if exists profiles_avatar_check;
+alter table public.profiles add constraint profiles_avatar_check check (
+  avatar_path is null
+  or (split_part(avatar_path, '/', 1) = id::text and avatar_path ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}\.jpg$')
+);
+
 create table if not exists public.channels (
   id          uuid primary key default gen_random_uuid(),
   name        text not null unique check (name ~ '^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$'),
@@ -158,7 +166,7 @@ alter table public.messages enable row level security;
 -- Start from nothing, then allow only what the portal needs. Logged-out visitors get nothing.
 revoke all on public.profiles, public.channels, public.messages from public, anon, authenticated;
 grant select on public.profiles, public.channels, public.messages to authenticated;
-grant update (display_name) on public.profiles to authenticated;
+grant update (display_name, avatar_path) on public.profiles to authenticated;
 grant insert (name, description), update (name, description), delete on public.channels to authenticated;
 grant insert (channel_id, body, media_path, media_type, media_width, media_height), update (body), delete on public.messages to authenticated;
 

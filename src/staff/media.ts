@@ -79,6 +79,31 @@ export async function upload(file: File, userId: string): Promise<{ media: Media
   return { media: { media_path: path, media_type: file.type, media_width: ready.width, media_height: ready.height } }
 }
 
+/** Uploads a square profile picture cut from the middle of an image, without its hidden data. */
+export async function uploadAvatar(file: File, userId: string): Promise<{ path: string } | { error: string }> {
+  const SIZE = 256
+  let blob: Blob | null = null
+  try {
+    const bitmap = await createImageBitmap(file)
+    const side = Math.min(bitmap.width, bitmap.height)
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = SIZE
+    const context = canvas.getContext('2d')
+    if (context) {
+      context.fillStyle = '#201e24' // behind transparent images
+      context.fillRect(0, 0, SIZE, SIZE)
+      context.imageSmoothingQuality = 'high'
+      context.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, SIZE, SIZE)
+      blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.9))
+    }
+    bitmap.close()
+  } catch { /* reported below */ }
+  if (!blob) return { error: 'That picture couldn’t be read. Try a JPG or PNG.' }
+  const path = `${userId}/${crypto.randomUUID()}.jpg`
+  const { error } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg', cacheControl: '3600' })
+  return error ? { error: 'The picture couldn’t be uploaded. Check your connection and try again.' } : { path }
+}
+
 export async function removeFiles(paths: string[]): Promise<void> {
   // The API takes at most 1,000 files at a time.
   for (let i = 0; i < paths.length; i += 1000) await supabase.storage.from(BUCKET).remove(paths.slice(i, i + 1000))
