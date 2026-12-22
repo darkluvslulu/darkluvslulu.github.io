@@ -8,6 +8,7 @@ import { play } from './alerts'
 import { CallGlow, CallSound, CallStage, Clock, Ping } from './CallStage'
 import { CallSettings, Pop, Reactions } from './CallTools'
 import { useCallSignals } from './useCallSignals'
+import { useCallOnPhone } from './useCallOnPhone'
 import { usePopOut } from './usePopOut'
 import { getVoice, isTyping, keyName, micOptions, useVoice } from './voice'
 
@@ -62,6 +63,7 @@ export default function Call({ channel, label, me: myId, profiles, big, onResize
   const [open, setOpen] = useState<'reactions' | 'settings'>()
   const signals = useCallSignals(channel.id, myId)
   const pop = usePopOut()
+  const phone = useCallOnPhone(room)
   const voice = useVoice()
   const handlers = useRef({ onConnected, onEnd })
   useEffect(() => { handlers.current = { onConnected, onEnd } })
@@ -230,6 +232,12 @@ export default function Call({ channel, label, me: myId, profiles, big, onResize
       </div>
       <CallStage room={room} people={people} hands={signals.hands} bursts={signals.bursts} onGrow={big || popped ? undefined : onResize} />
       {problem && <p role="alert" className="px-6 pt-3 text-center text-sm text-[#e8b4b4]">{problem}</p>}
+      {phone.tip && (
+        <p className="flex shrink-0 items-center gap-3 px-4 pt-2 text-xs text-fg-muted">
+          <span className="min-w-0 flex-1">{phone.tip}</span>
+          <button type="button" onClick={phone.dismiss} className="min-h-11 shrink-0 text-rose hover:text-fg">Got it</button>
+        </p>
+      )}
       {voice.pushToTalk && <p className="pt-2 text-center text-xs text-fg-muted">{me.isMicrophoneEnabled ? 'You’re talking' : `Hold ${keyName(voice.talkKey)} to talk`}</p>}
       <div className="relative flex shrink-0 flex-wrap items-center justify-center gap-2 px-2 py-3 sm:gap-3 sm:p-4">
         {open && (

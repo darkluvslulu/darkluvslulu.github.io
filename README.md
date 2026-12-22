@@ -107,3 +107,6 @@ Login and chat with admin approval, backed by Supabase. The page is static; the 
 - No product screenshots exist yet; venture pages show abstract identity artwork and say so.
 - No social or GitHub links are listed, because none have been verified.
 - Legal pages are sensible defaults, not legal advice — have them reviewed before relying on them.
+
+On iPhones, a call carries on in the background only in a browser tab, and only while the microphone is
+open; Home Screen apps are cut off by iOS (WebKit bugs 236509 and 239602). See `src/staff/useCallOnPhone.ts`.

@@ -75,7 +75,8 @@ let audio: AudioContext | undefined
 export function unlockSound(): () => void {
   const unlock = () => {
     audio ??= new AudioContext()
-    if (audio.state === 'suspended') void audio.resume()
+    // iPhones also report "interrupted" after a call or a spell in the background.
+    if (audio.state !== 'running') void audio.resume().catch(() => undefined)
   }
   window.addEventListener('pointerdown', unlock)
   window.addEventListener('keydown', unlock)
