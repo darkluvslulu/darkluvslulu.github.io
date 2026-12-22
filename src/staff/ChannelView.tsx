@@ -26,6 +26,7 @@ export function ChannelView({ channel, label, me, profiles, target }: { channel:
   const [messages, setMessages] = useState<Message[]>()
   const [hasOlder, setHasOlder] = useState(false)
   const [draft, setDraft] = useState(() => drafts.get(channel.id) ?? '')
+  const [opened] = useState(() => Date.now())
   const [reactions, setReactions] = useState<Reaction[]>([])
   const [quoted, setQuoted] = useState<ReadonlyMap<number, Message>>(new Map())
   const [pins, setPins] = useState<Message[]>([])
@@ -299,6 +300,7 @@ export function ChannelView({ channel, label, me, profiles, target }: { channel:
               parent={m.reply_to ? byId.get(m.reply_to) : undefined}
               reactions={reactions.filter((x) => x.message_id === m.id)}
               flash={jump?.id === m.id}
+              fresh={Date.parse(m.created_at) > opened}
               canDelete={m.author_id === me.id || (me.role === 'admin' && !channel.dm_a)}
               onReply={() => { setReplyTo(m); box.current?.focus() }}
               onJump={jumpWithin}

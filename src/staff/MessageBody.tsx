@@ -17,5 +17,5 @@ export function MessageBody({ text, names, me }: { text: string; names: string[]
   })
   return text.split(/```(?:[\w+-]*\n)?([\s\S]+?)```/g).map((p, i) => i % 2 === 0
     ? <Fragment key={i}>{inline(p)}</Fragment>
-    : <code key={i} className="my-1.5 block overflow-x-auto rounded-xl border border-line bg-[#0b0b0e] p-3 font-mono text-[0.8125rem] leading-relaxed whitespace-pre">{p.replace(/\n$/, '')}</code>)
+    : <code key={i} className="my-1.5 block overflow-x-auto rounded-xl border border-line bg-deep p-3 font-mono text-[0.8125rem] leading-relaxed whitespace-pre">{p.replace(/\n$/, '')}</code>)
 }

@@ -24,3 +24,8 @@ export function dueText(due: string): { text: string; late: boolean } {
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
   return { text: due === today ? 'Today' : shortDay.format(new Date(`${due}T12:00`)), late: due < today }
 }
+
+export const greeting = () => {
+  const hour = new Date().getHours()
+  return hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 18 ? 'Good afternoon' : 'Good evening'
+}

@@ -3,6 +3,7 @@ import { CornerUpLeft, Ellipsis, Pencil, Pin, PinOff, SmilePlus, Trash2 } from '
 import { Avatar } from './Avatar'
 import { Attachment } from './Attachment'
 import { MessageBody } from './MessageBody'
+import { hueOf, useProfileCard } from './looks'
 import { removeFiles } from './media'
 import { EMOJI, explain, preview, supabase, type Message, type Profile, type Reaction } from './client'
 
@@ -15,6 +16,8 @@ interface Props {
   parent: Message | undefined
   reactions: Reaction[]
   flash: boolean
+  /** Arrived while the channel was open. */
+  fresh: boolean
   canDelete: boolean
   onReply: () => void
   onJump: (id: number) => void
@@ -28,7 +31,8 @@ const time = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-di
 const day = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 const action = 'min-h-8 text-xs text-fg-muted hover:text-fg'
 
-export function MessageItem({ message, previous, people, me, parent, reactions, flash, canDelete, onReply, onJump, onReact, onEdited, onDeleted, onError }: Props) {
+export function MessageItem({ message, previous, people, me, parent, reactions, flash, fresh, canDelete, onReply, onJump, onReact, onEdited, onDeleted, onError }: Props) {
+  const showProfile = useProfileCard()
   const [draft, setDraft] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [tools, setTools] = useState(false)
@@ -86,10 +90,13 @@ export function MessageItem({ message, previous, people, me, parent, reactions, 
   const icon = { 'aria-hidden': true, className: 'size-4', strokeWidth: 1.5 } as const
 
   return (
-    <li id={`message-${message.id}`}>
+    <li id={`message-${message.id}`} className={fresh ? 'message-in' : undefined}>
       {newDay && <p className="my-6 text-center text-xs text-fg-muted first:mt-0">{day.format(at)}</p>}
       <div className={`group relative flex gap-3 rounded-lg px-3 py-1 hover:bg-bg-2 ${flash ? 'bg-rose/15' : ''} ${grouped ? '' : 'mt-3'}`}>
-        {grouped ? <span className="w-9 shrink-0" /> : <Avatar profile={profile} className="mt-0.5 size-9 text-sm" />}
+        {grouped ? <span className="w-9 shrink-0" /> : profile
+          // The name beside it is the same button for keyboards and screen readers.
+          ? <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => showProfile(profile.id)} className="mt-0.5 self-start rounded-full"><Avatar profile={profile} className="size-9 text-sm" /></button>
+          : <Avatar profile={profile} className="mt-0.5 size-9 text-sm" />}
         <div className="min-w-0 flex-1">
           {message.reply_to && (
             <button type="button" disabled={!parent} onClick={() => parent && onJump(parent.id)} className="mb-0.5 flex max-w-full items-center gap-1.5 text-left text-xs text-fg-muted enabled:hover:text-fg">
@@ -100,7 +107,9 @@ export function MessageItem({ message, previous, people, me, parent, reactions, 
           )}
           {!grouped && (
             <p className="flex items-baseline gap-2">
-              <span className="text-sm font-medium text-highlight">{author}</span>
+              {profile
+                ? <button type="button" onClick={() => showProfile(profile.id)} className="text-sm font-medium hover:underline" style={{ color: `hsl(${hueOf(profile)} 55% 82%)` }}>{author}</button>
+                : <span className="text-sm font-medium text-highlight">{author}</span>}
               <time dateTime={message.created_at} className="text-xs text-fg-muted">{time.format(at)}</time>
               {message.pinned_at && <Pin aria-label="Pinned" className="size-3 self-center text-rose" strokeWidth={1.75} />}
             </p>
@@ -130,7 +139,7 @@ export function MessageItem({ message, previous, people, me, parent, reactions, 
                 return (
                   <li key={emoji}>
                     <button type="button" aria-pressed={own} aria-label={`${emoji} from ${list}`} title={list} onClick={() => onReact(emoji)} className={`flex min-h-8 items-center gap-1.5 rounded-full border px-2.5 text-sm ${own ? 'border-rose bg-rose/15' : 'border-line bg-bg-2 hover:border-rose-2'}`}>
-                      {emoji}<span className="text-xs text-fg-muted tabular-nums">{who.length}</span>
+                      <span className="reaction-pop">{emoji}</span><span className="text-xs text-fg-muted tabular-nums">{who.length}</span>
                     </button>
                   </li>
                 )

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ConnectionQuality, Track, type Participant, type RemoteTrack, type Room, type Track as MediaTrack } from 'livekit-client'
 import { Maximize, MicOff, MonitorUp, TriangleAlert } from 'lucide-react'
-import { personHue, type Profile } from './client'
+import type { Profile } from './client'
+import { hueOf } from './looks'
 import { Avatar } from './Avatar'
 import type { Burst } from './useCallSignals'
 
@@ -30,7 +31,7 @@ export function CallStage({ room, people, hands, bursts }: { room: Room; people:
   if (lead) {
     const rest = items.filter((i) => i !== lead)
     return (
-      <div className="flex min-h-0 flex-1 flex-col gap-3 px-3 md:px-5">
+      <div className="relative flex min-h-0 flex-1 flex-col gap-3 px-3 md:px-5">
         <div className="min-h-0 flex-1">{tile(lead, 'lead')}</div>
         {rest.length > 0 && (
           <ul className="flex h-20 shrink-0 gap-2 overflow-x-auto md:h-24 [&>:first-child]:ml-auto [&>:last-child]:mr-auto">
@@ -41,7 +42,7 @@ export function CallStage({ room, people, hands, bursts }: { room: Room; people:
     )
   }
   return (
-    <ul ref={area} className="mx-3 flex min-h-0 flex-1 flex-wrap content-center justify-center gap-3 overflow-y-auto md:mx-5">
+    <ul ref={area} className="relative mx-3 flex min-h-0 flex-1 flex-wrap content-center justify-center gap-3 overflow-y-auto md:mx-5">
       {items.map((i) => <li key={i.key} style={{ width }} className="aspect-video">{tile(i, 'grid')}</li>)}
     </ul>
   )
@@ -81,7 +82,7 @@ function Tile({ item, profile, own, size, hand, bursts, onPick }: { item: Item; 
   const camera = screen || !person.isCameraEnabled ? undefined : person.getTrackPublication(Track.Source.Camera)?.track
   const weak = !screen && (person.connectionQuality === ConnectionQuality.Poor || person.connectionQuality === ConnectionQuality.Lost)
   const small = size === 'strip'
-  const hue = profile ? personHue(profile.id) : 280
+  const hue = profile ? hueOf(profile) : 280
   const picture = screen ?? camera
   return (
     <div
@@ -91,7 +92,8 @@ function Tile({ item, profile, own, size, hand, bursts, onPick }: { item: Item; 
     >
       {picture
         ? <Picture track={picture} mirrored={own && !screen} className={screen || size === 'lead' ? 'object-contain' : 'object-cover'} />
-        : <Avatar profile={profile} className={`shadow-card ${small ? 'size-10 text-base' : 'size-12 text-lg md:size-24 md:text-4xl'}`} />}
+        
+        : <span className="relative grid place-items-center"><Pulse person={person} hue={hue} /><Avatar profile={profile} className={`shadow-card ${small ? 'size-10 text-base' : 'size-12 text-lg md:size-24 md:text-4xl'}`} /></span>}
       {/* Drawn on top, so video never covers it. */}
       <span aria-hidden="true" className={`pointer-events-none absolute inset-0 rounded-2xl ring-[3px] ring-highlight transition-opacity duration-150 ring-inset ${!screen && person.isSpeaking ? 'opacity-100' : 'opacity-0'}`} />
       <button type="button" onClick={onPick} aria-label={size === 'lead' ? 'Show everyone' : `Focus on ${label}`} className="absolute inset-0 rounded-2xl" />
@@ -110,6 +112,35 @@ function Tile({ item, profile, own, size, hand, bursts, onPick }: { item: Item; 
           <Maximize aria-hidden="true" className="size-4" strokeWidth={1.5} />
         </button>
       )}
+    </div>
+  )
+}
+
+/** A halo that swells with the voice. */
+function Pulse({ person, hue }: { person: Participant; hue: number }) {
+  const ring = useRef<HTMLSpanElement>(null)
+  const talking = person.isSpeaking
+  useEffect(() => {
+    const el = ring.current
+    if (!el || !talking || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const timer = setInterval(() => { el.style.transform = `scale(${1.12 + Math.min(1, person.audioLevel * 2) * 0.4})` }, 120)
+    return () => { clearInterval(timer); el.style.transform = '' }
+  }, [person, talking])
+  return <span ref={ring} aria-hidden="true" className={`absolute inset-0 scale-105 rounded-full transition-[transform,opacity] duration-200 ${talking ? 'opacity-100' : 'opacity-0'}`} style={{ background: `hsl(${hue} 60% 65% / 0.45)` }} />
+}
+
+/** Light behind the tiles, in the colours of whoever is talking. */
+export function CallGlow({ room, people, hue }: { room: Room; people: ReadonlyMap<string, Profile>; hue: number | null | undefined }) {
+  const everyone: Participant[] = [room.localParticipant, ...room.remoteParticipants.values()]
+  const talking = everyone.some((p) => p.isSpeaking)
+  const light = (h: number, x: number) => ({ background: `radial-gradient(70% 90% at ${x}% 100%, hsl(${h} 60% 50% / 0.38), transparent 70%)` })
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+      <span className={`absolute inset-0 transition-opacity duration-1000 ${talking ? 'opacity-30' : 'opacity-60'}`} style={light(hue ?? 285, 50)} />
+      {everyone.map((p, i) => {
+        const profile = people.get(p.identity)
+        return <span key={p.identity} className={`absolute inset-0 transition-opacity duration-700 ${p.isSpeaking ? 'opacity-100' : 'opacity-0'}`} style={light(profile ? hueOf(profile) : 285, ((i + 0.5) / everyone.length) * 100)} />
+      })}
     </div>
   )
 }

@@ -15,6 +15,10 @@ import { HomePanel } from './HomePanel'
 import { mentions } from './text'
 import { SearchPanel } from './SearchPanel'
 import { TaskBoard } from './TaskBoard'
+import { ChannelLook } from './ChannelLook'
+import { channelTint, ProfileCardContext } from './looks'
+import { ProfileCard } from './ProfileCard'
+import { Welcome } from './Welcome'
 import { useOnline } from './useOnline'
 import { useTasks } from './useTasks'
 import { useCalls } from './useCalls'
@@ -38,6 +42,7 @@ export function Workspace({ me }: { me: Profile }) {
   const [unread, setUnread] = useState<ReadonlyMap<string, 'new' | 'mention'>>(new Map())
   const online = useOnline(me.id)
   const store = useTasks()
+  const [cardId, setCardId] = useState<string>()
   const [menu, setMenu] = useState(false)
   const [error, setError] = useState('')
   const [connected, setConnected] = useState(true)
@@ -54,6 +59,7 @@ export function Workspace({ me }: { me: Profile }) {
   const self = profiles.find((p) => p.id === me.id) ?? me
 
   const people = new Map(profiles.map((p) => [p.id, p]))
+  const card = cardId ? people.get(cardId) : undefined
   const labelOf = (c: Channel) => channelLabel(c, me.id, people)
 
   // Home at the start, and when the open channel is deleted.
@@ -149,8 +155,8 @@ export function Workspace({ me }: { me: Profile }) {
     const mark = channel?.id === c.id ? undefined : unread.get(c.id)
     return (
       <li key={c.id}>
-        <button type="button" aria-current={channel?.id === c.id ? 'page' : undefined} onClick={() => go({ kind: 'channel', id: c.id })} className={navClass(channel?.id === c.id)}>
-          {c.dm_a ? <Avatar profile={other} online={!!other && online.has(other.id)} className="size-6 text-xs" /> : <Hash aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.5} />}
+        <button type="button" aria-current={channel?.id === c.id ? 'page' : undefined} onClick={() => go({ kind: 'channel', id: c.id })} className={navClass(channel?.id === c.id)} style={channel?.id === c.id ? channelTint(c.hue, 0.24) : undefined}>
+          {c.dm_a ? <Avatar profile={other} online={!!other && online.has(other.id)} className="size-6 text-xs" /> : c.emoji ? <span aria-hidden="true" className="w-4 shrink-0 text-center text-base leading-none">{c.emoji}</span> : <Hash aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.5} />}
           <span className={`truncate ${mark ? 'text-fg' : ''}`}>{c.dm_a ? labelOf(c) : c.name}</span>
           {calls.has(c.id) && <span className="flex shrink-0 items-center gap-1 text-xs text-rose"><Phone aria-hidden="true" className="size-3.5" strokeWidth={1.75} />{calls.get(c.id)?.length}<span className="sr-only"> in a call</span></span>}
           {mark === 'mention' && <span className="ml-auto grid size-5 shrink-0 place-items-center rounded-full bg-rose text-xs font-medium text-bg"><span aria-hidden="true">@</span><span className="sr-only">New messages for you</span></span>}
@@ -162,10 +168,13 @@ export function Workspace({ me }: { me: Profile }) {
   const waiting = isAdmin ? profiles.filter((p) => !p.active).length : 0
 
   return (
+    <ProfileCardContext value={setCardId}>
+    <Welcome name={self.display_name} />
+    {card && <ProfileCard key={card.id} profile={card} me={me.id} online={online.has(card.id)} onClose={() => setCardId(undefined)} onMessage={() => void openDm(card.id)} onEdit={() => go({ kind: 'account' })} />}
     <div className="flex h-dvh">
       <aside
         id="staff-menu"
-        className={`${menu ? 'flex' : 'hidden'} fixed inset-0 z-20 w-full flex-col bg-bg-2 p-3 md:static md:flex md:w-64 md:shrink-0 md:border-r md:border-line`}
+        className={`${menu ? 'flex' : 'hidden'} staff-menu fixed inset-0 z-20 w-full flex-col bg-bg-2 p-3 md:static md:flex md:w-64 md:shrink-0 md:border-r md:border-line`}
       >
         <div className="flex h-12 items-center justify-between px-3">
           <a href={import.meta.env.BASE_URL} aria-label="ROZE Group — home"><Wordmark /></a>
@@ -209,12 +218,14 @@ export function Workspace({ me }: { me: Profile }) {
       </aside>
 
       <main className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 shrink-0 items-center gap-3 border-b border-line px-4 md:px-6">
+        <header className="flex h-16 shrink-0 items-center gap-3 border-b border-line px-4 md:px-6" style={channelTint(channel?.hue)}>
           <button type="button" aria-label="Open menu" aria-expanded={menu} aria-controls="staff-menu" onClick={() => setMenu(true)} className="-ml-2 grid size-11 shrink-0 place-items-center md:hidden"><Menu className="size-5" strokeWidth={1.5} /></button>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-base">
-              {channel ? labelOf(channel) : open.kind === 'channel' ? 'Opening…' : TITLES[open.kind]}
+              {channel?.emoji && <span aria-hidden="true" className="mr-2">{channel.emoji}</span>}
+              {channel?.dm_a ? <button type="button" onClick={() => setCardId(dmPartner(channel, me.id))} className="hover:underline">{labelOf(channel)}</button> : channel ? labelOf(channel) : open.kind === 'channel' ? 'Opening…' : TITLES[open.kind]}
             </h1>
+            {channel?.dm_a && people.get(dmPartner(channel, me.id) ?? '')?.status && <p className="truncate text-xs text-fg-muted">{people.get(dmPartner(channel, me.id) ?? '')?.status}</p>}
             {channel?.description && <p className="truncate text-xs text-fg-muted">{channel.description}</p>}
           </div>
           {channel && channel.id !== callId && (
@@ -223,6 +234,7 @@ export function Workspace({ me }: { me: Profile }) {
               {calls.has(channel.id) ? `Join call (${calls.get(channel.id)?.length ?? 0})` : <><span className="sr-only sm:not-sr-only">Start call</span></>}
             </button>
           )}
+          {channel && isAdmin && !channel.dm_a && <ChannelLook key={`look-${channel.id}`} channel={channel} onDone={() => void refresh()} />}
           {channel && isAdmin && !channel.dm_a && <DeleteChannel key={channel.id} channel={channel} onError={setError} onDone={() => void refresh()} />}
         </header>
         {caller && callerText && (
@@ -253,13 +265,13 @@ export function Workspace({ me }: { me: Profile }) {
           </Suspense>
         )}
         {/* Hidden rather than removed, so a half-written message is kept. */}
-        <div className={bigCall ? 'hidden' : 'contents'}>
+        <div className={bigCall ? 'hidden' : 'view-in contents'}>
         {channel && <ChannelView key={channel.id} channel={channel} label={labelOf(channel)} me={self} profiles={profiles} target={open.kind === 'channel' ? open.target : undefined} />}
         {open.kind === 'home' && (
           <HomePanel
             me={self} profiles={profiles} online={online} store={store}
             calls={(channels ?? []).flatMap((c) => { const members = calls.get(c.id); return members ? [{ id: c.id, label: labelOf(c), members, joined: callId === c.id }] : [] })}
-            onJoin={(id) => { go({ kind: 'channel', id }); joinCall(id) }} onMessage={(id) => void openDm(id)} onTasks={() => go({ kind: 'tasks' })}
+            onJoin={(id) => { go({ kind: 'channel', id }); joinCall(id) }} onTasks={() => go({ kind: 'tasks' })}
           />
         )}
         {open.kind === 'tasks' && <TaskBoard store={store} me={me} profiles={profiles} />}
@@ -270,6 +282,7 @@ export function Workspace({ me }: { me: Profile }) {
         </div>
       </main>
     </div>
+    </ProfileCardContext>
   )
 }
 

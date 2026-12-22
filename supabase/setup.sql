@@ -27,6 +27,19 @@ alter table public.profiles add constraint profiles_avatar_check check (
   or (split_part(avatar_path, '/', 1) = id::text and avatar_path ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}\.jpg$')
 );
 
+-- How people look: a colour (0-359 on the colour wheel), a banner, a status and a few words.
+alter table public.profiles
+  add column if not exists hue smallint,
+  add column if not exists banner text,
+  add column if not exists status text not null default '',
+  add column if not exists bio text not null default '';
+alter table public.profiles drop constraint if exists profiles_look_check;
+alter table public.profiles add constraint profiles_look_check check (
+  (hue is null or hue between 0 and 359)
+  and (banner is null or banner in ('glow', 'aurora', 'dusk', 'petals'))
+  and char_length(status) <= 60 and char_length(bio) <= 300
+);
+
 create table if not exists public.channels (
   id          uuid primary key default gen_random_uuid(),
   name        text not null unique check (name ~ '^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$'),
@@ -70,6 +83,22 @@ alter table public.messages
 alter table public.channels
   add column if not exists dm_a uuid references public.profiles (id) on delete cascade,
   add column if not exists dm_b uuid references public.profiles (id) on delete cascade;
+-- An emoji and a colour per channel. The starter channels get theirs once; after that they are yours to change.
+do $$
+begin
+  if not exists (select 1 from information_schema.columns
+                 where table_schema = 'public' and table_name = 'channels' and column_name = 'emoji') then
+    alter table public.channels add column emoji text, add column hue smallint;
+    update public.channels c set emoji = v.emoji, hue = v.hue
+    from (values ('general', '🌹', 325), ('tempo', '📅', 265), ('matter', '🧪', 200), ('luav', '🛡️', 150), ('sora', '🌙', 235)) v(name, emoji, hue)
+    where c.name = v.name and c.dm_a is null;
+  end if;
+end $$;
+alter table public.channels drop constraint if exists channels_look_check;
+alter table public.channels add constraint channels_look_check check (
+  (emoji is null or (char_length(emoji) between 1 and 12 and emoji !~ '[A-Za-z<>&[:space:]]'))
+  and (hue is null or hue between 0 and 359)
+);
 alter table public.channels drop constraint if exists channels_dm_check;
 alter table public.channels add constraint channels_dm_check check ((dm_a is null and dm_b is null) or dm_a < dm_b);
 create unique index if not exists channels_dm_key on public.channels (dm_a, dm_b);
@@ -274,8 +303,8 @@ grant insert (message_id, emoji), delete on public.reactions to authenticated;
 grant insert (title, details, project, status, assignee_id, due_on), update (title, details, project, status, assignee_id, due_on), delete
   on public.tasks to authenticated;
 grant insert (body), delete on public.announcements to authenticated;
-grant update (display_name, avatar_path) on public.profiles to authenticated;
-grant insert (name, description), update (name, description), delete on public.channels to authenticated;
+grant update (display_name, avatar_path, hue, banner, status, bio) on public.profiles to authenticated;
+grant insert (name, description, emoji, hue), update (name, description, emoji, hue), delete on public.channels to authenticated;
 grant insert (channel_id, body, media_path, media_type, media_width, media_height, reply_to), update (body), delete on public.messages to authenticated;
 
 drop policy if exists "read profiles" on public.profiles;
@@ -455,14 +484,14 @@ grant execute on function public.save_push_device(text, text, text), public.forg
 
 -- ---------- Starter channels (only when there are none) ----------------------
 
-insert into public.channels (name, description)
-select v.name, v.description
+insert into public.channels (name, description, emoji, hue)
+select v.name, v.description, v.emoji, v.hue
 from (values
-  ('general', 'Everything ROZE'),
-  ('tempo', 'TEMPO development'),
-  ('matter', 'MATTER development'),
-  ('luav', 'LUAV development')
-) as v (name, description)
+  ('general', 'Everything ROZE', '🌹', 325),
+  ('tempo', 'TEMPO development', '📅', 265),
+  ('matter', 'MATTER development', '🧪', 200),
+  ('luav', 'LUAV development', '🛡️', 150)
+) as v (name, description, emoji, hue)
 where not exists (select 1 from public.channels);
 
 commit;

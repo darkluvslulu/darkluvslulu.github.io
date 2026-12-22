@@ -9,8 +9,12 @@ export type Profile = {
   active: boolean
   created_at: string
   avatar_path?: string | null
+  hue?: number | null
+  banner?: string | null
+  status?: string
+  bio?: string
 }
-export type Channel = { id: string; name: string; description: string; created_at: string; dm_a?: string | null; dm_b?: string | null }
+export type Channel = { id: string; name: string; description: string; created_at: string; dm_a?: string | null; dm_b?: string | null; emoji?: string | null; hue?: number | null }
 export type Message = {
   id: number
   channel_id: string
@@ -47,8 +51,8 @@ type Table<Row, Insert, Update> = { Row: Row; Insert: Insert; Update: Update; Re
 type Database = {
   public: {
     Tables: {
-      profiles: Table<Profile, Record<string, never>, { display_name?: string; avatar_path?: string | null }>
-      channels: Table<Channel, { name: string; description: string }, { name?: string; description?: string }>
+      profiles: Table<Profile, Record<string, never>, Partial<Pick<Profile, 'display_name' | 'avatar_path' | 'hue' | 'banner' | 'status' | 'bio'>>>
+      channels: Table<Channel, { name: string; description: string }, Partial<Pick<Channel, 'name' | 'description' | 'emoji' | 'hue'>>>
       messages: Table<Message, Pick<Message, 'channel_id' | 'body' | 'media_path' | 'media_type' | 'media_width' | 'media_height' | 'reply_to'>, { body: string }>
       reactions: Table<Reaction, { message_id: number; emoji: string }, Record<string, never>>
       tasks: Table<Task, TaskFields, Partial<TaskFields>>

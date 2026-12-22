@@ -103,7 +103,7 @@ function TaskDialog({ task, preset, projects, store, me, profiles, onClose }: { 
   const wide = `${select} mt-2 block min-h-12 w-full`
 
   return (
-    <dialog ref={dialog} aria-label={task ? 'Edit task' : 'New task'} onClose={onClose} className="m-auto max-h-[92dvh] w-[min(34rem,94vw)] overflow-y-auto rounded-2xl border border-line bg-bg-2 p-6 text-fg backdrop:bg-black/70">
+    <dialog ref={dialog} aria-label={task ? 'Edit task' : 'New task'} onClose={onClose} className="staff-dialog m-auto max-h-[92dvh] w-[min(34rem,94vw)] overflow-y-auto rounded-2xl border border-line bg-bg-2 p-6 text-fg backdrop:bg-black/70">
       <form onSubmit={(e) => void submit(e)} className="space-y-5">
         <TextField label="Task" name="task-title" defaultValue={task?.title} maxLength={200} required autoFocus />
         <TextAreaField label="Details (optional)" name="task-details" defaultValue={task?.details} maxLength={4000} rows={4} />

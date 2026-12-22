@@ -4,7 +4,8 @@ import { buttonClass } from '../lib/button'
 import { Avatar } from './Avatar'
 import { MessageBody } from './MessageBody'
 import { explain, supabase, type Announcement, type Profile } from './client'
-import { dueText } from './text'
+import { dueText, greeting } from './text'
+import { useProfileCard } from './looks'
 import type { Tasks } from './useTasks'
 
 interface Props {
@@ -14,23 +15,23 @@ interface Props {
   calls: { id: string; label: string; members: string[]; joined: boolean }[]
   store: Tasks
   onJoin: (channelId: string) => void
-  onMessage: (member: string) => void
   onTasks: () => void
 }
 
 const when = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
 
-export function HomePanel({ me, profiles, online, calls, store, onJoin, onMessage, onTasks }: Props) {
+export function HomePanel({ me, profiles, online, calls, store, onJoin, onTasks }: Props) {
+  const showProfile = useProfileCard()
   const people = new Map(profiles.map((p) => [p.id, p]))
   const here = profiles.filter((p) => p.active && online.has(p.id) && p.id !== me.id)
   const todo = (store.tasks ?? []).filter((t) => t.assignee_id === me.id && t.status !== 'done')
     .sort((a, b) => (a.due_on ?? '9999').localeCompare(b.due_on ?? '9999'))
-  const hour = new Date().getHours()
 
   return (
     <div className="flex-1 overflow-y-auto px-4 py-8 md:px-10 md:py-12">
-      <div className="mx-auto max-w-5xl">
-        <h2 className="text-3xl md:text-4xl">Good {hour < 5 ? 'evening' : hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}, {me.display_name}.</h2>
+      <div className="relative mx-auto max-w-5xl">
+        <img src={`${import.meta.env.BASE_URL}brand/rose.webp`} alt="" className="pointer-events-none absolute -top-10 right-0 hidden h-44 w-auto opacity-25 md:block" />
+        <h2 className="text-3xl md:text-4xl">{greeting()}, {me.display_name}.</h2>
         <div className="mt-8 grid gap-4 md:mt-10 md:grid-cols-2">
           {calls.map((c) => (
             <div key={c.id} className="flex items-center gap-4 rounded-2xl border border-rose-2 bg-rose/10 p-5 md:col-span-2">
@@ -61,8 +62,8 @@ export function HomePanel({ me, profiles, online, calls, store, onJoin, onMessag
             <ul className="space-y-1">
               {here.map((p) => (
                 <li key={p.id}>
-                  <button type="button" onClick={() => onMessage(p.id)} className="-mx-2 flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-left text-sm hover:bg-surface">
-                    <Avatar profile={p} online className="size-8 text-xs" /><span className="min-w-0 flex-1 truncate">{p.display_name}</span><span className="text-xs text-fg-muted">Message</span>
+                  <button type="button" onClick={() => showProfile(p.id)} className="-mx-2 flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-left text-sm hover:bg-surface">
+                    <Avatar profile={p} online className="size-8 text-xs" /><span className="min-w-0 flex-1 truncate">{p.display_name}</span><span className="max-w-[50%] truncate text-xs text-fg-muted">{p.status}</span>
                   </button>
                 </li>
               ))}
@@ -76,7 +77,7 @@ export function HomePanel({ me, profiles, online, calls, store, onJoin, onMessag
 
 function Card({ title, extra, wide, children }: { title: string; extra?: ReactNode; wide?: boolean; children: ReactNode }) {
   return (
-    <section className={`rounded-2xl border border-line bg-bg-2 p-5 md:p-6 ${wide ? 'md:col-span-2' : ''}`}>
+    <section className={`relative rounded-2xl border border-line bg-bg-2 p-5 md:p-6 ${wide ? 'md:col-span-2' : ''}`}>
       <div className="mb-3 flex min-h-11 items-center justify-between"><h3 className="text-base">{title}</h3>{extra}</div>
       {children}
     </section>

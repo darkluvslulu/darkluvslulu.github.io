@@ -1,0 +1,55 @@
+import { useEffect, useRef } from 'react'
+import { MessageCircle, Pencil, X } from 'lucide-react'
+import { buttonClass } from '../lib/button'
+import { Avatar } from './Avatar'
+import { bannerStyle, hueOf, type Banner } from './looks'
+import type { Profile } from './client'
+
+const since = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' })
+
+/** The card itself; also the live preview on the account page. */
+export function ProfileFace({ profile, online }: { profile: Profile; online: boolean }) {
+  const hue = hueOf(profile)
+  return (
+    <>
+      <div aria-hidden="true" className="h-28" style={bannerStyle(hue, (profile.banner as Banner | null | undefined) ?? 'glow')} />
+      <div className="px-6 pb-6">
+        <span className="-mt-11 inline-block rounded-full border-[6px] border-bg-2"><Avatar profile={profile} className="size-20 text-3xl" /></span>
+        <h2 className="mt-2 text-2xl [overflow-wrap:anywhere]">{profile.display_name}</h2>
+        <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-muted">
+          <span className="rounded-full px-2.5 py-0.5 font-medium" style={{ background: `hsl(${hue} 40% 50% / 0.22)`, color: `hsl(${hue} 60% 84%)` }}>{profile.role === 'admin' ? 'Admin' : 'Staff'}</span>
+          <span className="flex items-center gap-1.5"><span aria-hidden="true" className={`size-2 rounded-full ${online ? 'bg-[#7fd1a0]' : 'bg-fg-muted/50'}`} />{online ? 'Online' : 'Offline'}</span>
+        </p>
+        {profile.status && <p className="mt-4 rounded-xl bg-surface px-3.5 py-2.5 text-sm [overflow-wrap:anywhere]">{profile.status}</p>}
+        {profile.bio && <p className="mt-4 text-sm leading-relaxed [overflow-wrap:anywhere] whitespace-pre-line">{profile.bio}</p>}
+        <p className="mt-4 text-xs text-fg-muted">Joined {since.format(new Date(profile.created_at))}</p>
+      </div>
+    </>
+  )
+}
+
+export function ProfileCard({ profile, me, online, onClose, onMessage, onEdit }: { profile: Profile; me: string; online: boolean; onClose: () => void; onMessage: () => void; onEdit: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => { dialog.current?.showModal() }, [])
+  const then = (run: () => void) => () => { dialog.current?.close(); run() }
+  return (
+    <dialog
+      ref={dialog}
+      aria-label={`${profile.display_name}’s profile`}
+      onClose={onClose}
+      // A click on the dimmed page around it lands on the dialog itself.
+      onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close() }}
+      className="staff-dialog m-auto max-h-[92dvh] w-[min(22rem,92vw)] overflow-y-auto rounded-3xl border border-line bg-bg-2 p-0 text-fg shadow-card backdrop:bg-black/70"
+    >
+      <div>
+        <ProfileFace profile={profile} online={online} />
+        <div className="px-6 pb-6">
+          {profile.id === me
+            ? <button type="button" onClick={then(onEdit)} className={`${buttonClass('secondary')} w-full`}><Pencil aria-hidden="true" className="size-4" strokeWidth={1.5} /> Edit profile</button>
+            : profile.active && <button type="button" onClick={then(onMessage)} className={`${buttonClass()} w-full`}><MessageCircle aria-hidden="true" className="size-4" strokeWidth={1.5} /> Message</button>}
+        </div>
+        <button type="button" aria-label="Close" onClick={() => dialog.current?.close()} className="absolute top-3 right-3 grid size-10 place-items-center rounded-full bg-black/50 hover:bg-black/70"><X aria-hidden="true" className="size-4" strokeWidth={1.75} /></button>
+      </div>
+    </dialog>
+  )
+}

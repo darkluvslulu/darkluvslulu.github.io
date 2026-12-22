@@ -5,7 +5,7 @@ import { Hand, Headphones, HeadphoneOff, Maximize2, Mic, MicOff, Minimize2, Moni
 import { askBackend } from './backendFunction'
 import { type Channel, type Profile } from './client'
 import { play } from './alerts'
-import { CallSound, CallStage, Clock, Ping } from './CallStage'
+import { CallGlow, CallSound, CallStage, Clock, Ping } from './CallStage'
 import { CallSettings, Pop, Reactions } from './CallTools'
 import { useCallSignals } from './useCallSignals'
 import { usePopOut } from './usePopOut'
@@ -195,7 +195,7 @@ export default function Call({ channel, label, me: myId, profiles, big, onResize
     return () => { stop(); for (const w of places) { w.removeEventListener('keydown', down); w.removeEventListener('keyup', up); w.removeEventListener('blur', stop) } }
   }, [popped])
 
-  const frame = `flex flex-col border-b border-line bg-[#0b0b0e] ${big ? 'min-h-0 flex-1' : 'h-[52dvh] shrink-0 md:h-[58dvh]'}`
+  const frame = `relative isolate flex flex-col border-b border-line bg-deep ${big ? 'min-h-0 flex-1' : 'h-[52dvh] shrink-0 md:h-[58dvh]'}`
   if (!room) return <div className={`${frame} items-center justify-center`}><p role="status" className="text-sm text-fg-muted">Joining the call in {label}…</p></div>
 
   const me = room.localParticipant
@@ -211,7 +211,8 @@ export default function Call({ channel, label, me: myId, profiles, big, onResize
   const handUp = signals.hands.has(myId)
   const panel = (
     <>
-      <div className="flex h-12 shrink-0 items-center gap-4 px-4 md:px-6">
+      <CallGlow room={room} people={people} hue={channel.hue} />
+      <div className="relative flex h-12 shrink-0 items-center gap-4 px-4 md:px-6">
         <p className="min-w-0 truncate text-xs text-fg-muted">{label} · <Clock since={since} /></p>
         <div className="ml-auto flex shrink-0 items-center">
           <div className="mr-2">{room.state === 'reconnecting' ? <p role="status" className="text-xs text-[#e9c46a]">Reconnecting…</p> : <Ping room={room} />}</div>
@@ -268,11 +269,11 @@ export default function Call({ channel, label, me: myId, profiles, big, onResize
       <CallSound room={room} silent={deaf} />
       {popped ? (
         <>
-          <p className="flex shrink-0 items-center gap-4 border-b border-line bg-[#0b0b0e] px-4 text-sm text-fg-muted md:px-6">
+          <p className="flex shrink-0 items-center gap-4 border-b border-line bg-deep px-4 text-sm text-fg-muted md:px-6">
             <span className="min-w-0 flex-1 truncate">Your call in {label} is in its own window.</span>
             <button type="button" onClick={pop.close} className="min-h-11 text-rose hover:text-fg">Bring it back</button>
           </p>
-          {createPortal(<section aria-label={`Call in ${label}`} className="flex min-h-0 flex-1 flex-col bg-[#0b0b0e]">{panel}</section>, popped.document.body)}
+          {createPortal(<section aria-label={`Call in ${label}`} className="relative isolate flex min-h-0 flex-1 flex-col bg-deep">{panel}</section>, popped.document.body)}
         </>
       ) : <section aria-label={`Call in ${label}`} className={frame}>{panel}</section>}
     </>

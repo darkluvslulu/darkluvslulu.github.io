@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { currentTheme, paintTheme } from './looks'
 
 interface PictureApi { requestWindow: (size: { width: number; height: number }) => Promise<Window> }
 const api = () => (window as unknown as { documentPictureInPicture?: PictureApi }).documentPictureInPicture
@@ -13,6 +14,7 @@ export function usePopOut() {
     for (const sheet of document.querySelectorAll('link[rel="stylesheet"], style')) next.document.head.append(sheet.cloneNode(true))
     next.document.title = 'ROZE call'
     next.document.documentElement.lang = 'en'
+    paintTheme(currentTheme(), next.document)
     next.document.body.className = 'flex h-dvh flex-col bg-bg text-fg'
     next.addEventListener('pagehide', () => setPopped(undefined))
     setPopped(next)

@@ -17,6 +17,7 @@
   --color-rose-2: #89748f;
   --color-line: #302c33;
   --color-highlight: #d8c7dc;
+  --color-deep: #0b0b0e;
 
   /* typography */
   --font-display: 'Manrope Variable', ui-sans-serif, system-ui, sans-serif;
@@ -55,6 +56,29 @@
   --breakpoint-lg: 64rem;
   --breakpoint-xl: 80rem;
   --breakpoint-2xl: 96rem;
+}
+
+/* Staff portal themes. The public site always uses the colours above. */
+[data-theme='sora'] {
+  --color-bg: #0d0f1f; --color-bg-2: #131630; --color-surface: #1c2040; --color-deep: #080a16;
+  --color-fg: #eeeefb; --color-fg-muted: #a5a8cc; --color-rose: #c8a9f4; --color-rose-2: #8474b5;
+  --color-line: #2a2e55; --color-highlight: #dccdfa;
+}
+[data-theme='black'] {
+  --color-bg: #000; --color-bg-2: #0b0a0d; --color-surface: #17151a; --color-deep: #000; --color-line: #29262d;
+}
+[data-theme='rose'] {
+  --color-bg: #170c12; --color-bg-2: #1f1119; --color-surface: #2b1823; --color-deep: #0f070b;
+  --color-fg: #f7ecf1; --color-fg-muted: #b9a0ab; --color-rose: #e5a3bd; --color-rose-2: #a8647f;
+  --color-line: #3f2532; --color-highlight: #f3cfdc;
+}
+
+/* The colours written into index.html for the first frame would otherwise win. */
+[data-theme], [data-theme] body { background: var(--color-bg); color: var(--color-fg); }
+
+/* A slow fade is fine with reduced motion. In this layer, so that it wins over the rule in base. */
+@layer theme {
+  @media (prefers-reduced-motion: reduce) { .welcome { animation-duration: 2.4s !important; } }
 }
 
 @layer base {
@@ -123,3 +147,28 @@
   100% { opacity: 0; transform: translateY(-160%) scale(1.15); }
 }
 @media (prefers-reduced-motion: reduce) { .call-burst { animation: none; } }
+
+/* Staff portal motion: only opacity and transform, and nothing that loops. */
+.view-in > * { animation: rise 0.35s var(--ease-out-soft) backwards; }
+.message-in { animation: rise 0.3s var(--ease-out-soft) backwards; }
+.staff-dialog[open] { animation: grow 0.3s var(--ease-out-soft) backwards; }
+.staff-dialog[open]::backdrop { animation: appear 0.3s ease-out backwards; }
+.pop-in { animation: grow 0.2s var(--ease-out-soft) backwards; }
+.reaction-pop { display: inline-block; animation: pop 0.35s var(--ease-out-soft) backwards; }
+@media (width < 48rem) { .staff-menu { animation: slide 0.3s var(--ease-out-soft) backwards; } }
+@keyframes appear { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes grow { from { opacity: 0; transform: scale(0.96); } }
+@keyframes slide { from { opacity: 0; transform: translateX(-24px); } }
+@keyframes pop { from { transform: scale(0.4); } 60% { transform: scale(1.25); } }
+
+.welcome { animation: welcome 2.4s ease-in-out both; }
+.welcome-rose { animation: bloom 1.6s var(--ease-out-soft) backwards; }
+.welcome-words { animation: rise 0.9s 0.35s var(--ease-out-soft) backwards; }
+@keyframes welcome { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes bloom { from { opacity: 0; transform: scale(0.88); } }
+
+/* The colour wheel, laid flat. */
+.hue-range { appearance: none; height: 0.75rem; border-radius: 999px; background: linear-gradient(90deg, hsl(0 55% 60%), hsl(60 55% 60%), hsl(120 55% 60%), hsl(180 55% 60%), hsl(240 55% 60%), hsl(300 55% 60%), hsl(359 55% 60%)); }
+.hue-range::-webkit-slider-thumb { appearance: none; width: 1.75rem; height: 1.75rem; border-radius: 999px; border: 3px solid #fff; background: currentColor; cursor: grab; }
+.hue-range::-moz-range-thumb { width: 1.4rem; height: 1.4rem; border-radius: 999px; border: 3px solid #fff; background: currentColor; cursor: grab; }

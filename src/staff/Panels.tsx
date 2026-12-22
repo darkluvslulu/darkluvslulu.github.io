@@ -1,10 +1,11 @@
-import { useRef, useState, type FormEvent } from 'react'
-import { TextField } from '../components/ui/Field'
+import { useRef, useState } from 'react'
 import { buttonClass } from '../lib/button'
 import { explain, supabase, type Profile } from './client'
 import { allowPopups, permission, play, saveAlerts, stopPopups, useAlerts } from './alerts'
 import { Avatar } from './Avatar'
 import { removeFiles, uploadAvatar } from './media'
+import { useProfileCard } from './looks'
+import { ProfileEditor, ThemePicker } from './LookSettings'
 import { VoiceSettings } from './VoiceSettings'
 import { PasswordForm } from './PasswordForm'
 
@@ -12,6 +13,7 @@ export function MembersPanel({ me, profiles, online, onMessage, onChange }: { me
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const isAdmin = me.role === 'admin'
+  const showProfile = useProfileCard()
 
   const set = async (p: Profile, role: Profile['role'], active: boolean, question?: string) => {
     if (question && !window.confirm(question)) return
@@ -31,8 +33,8 @@ export function MembersPanel({ me, profiles, online, onMessage, onChange }: { me
           <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
             <Avatar profile={p} online={p.active && online.has(p.id)} />
             <div className="mr-auto min-w-0">
-              <p className="truncate text-sm font-medium">{p.display_name}{p.id === me.id && <span className="text-fg-muted"> (you)</span>}</p>
-              <p className="text-xs text-fg-muted">{!p.active ? 'No access' : p.role === 'admin' ? 'Admin' : 'Staff'}{p.active && online.has(p.id) && ' · Online'}</p>
+              <p className="truncate text-sm font-medium"><button type="button" onClick={() => showProfile(p.id)} className="min-h-6 hover:underline">{p.display_name}</button>{p.id === me.id && <span className="text-fg-muted"> (you)</span>}</p>
+              <p className="text-xs text-fg-muted">{!p.active ? 'No access' : p.role === 'admin' ? 'Admin' : 'Staff'}{p.active && online.has(p.id) && ' · Online'}{p.status && ` · ${p.status}`}</p>
             </div>
             {p.active && p.id !== me.id && <button type="button" className={`${button} text-rose`} onClick={() => onMessage(p.id)}>Message</button>}
             {isAdmin && p.id !== me.id && (p.active ? (
@@ -54,33 +56,16 @@ export function MembersPanel({ me, profiles, online, onMessage, onChange }: { me
 }
 
 export function AccountPanel({ me, onChange }: { me: Profile; onChange: () => void }) {
-  const [note, setNote] = useState('')
-  const [error, setError] = useState('')
   const [passwordNote, setPasswordNote] = useState(false)
-
-  const rename = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    const display_name = String(new FormData(e.currentTarget).get('display-name')).trim()
-    setNote('')
-    if (!display_name) return setError('Enter a name.')
-    const { error: failed } = await supabase.from('profiles').update({ display_name }).eq('id', me.id)
-    setError(failed ? explain(failed) : '')
-    if (failed) return
-    setNote('Name saved.')
-    onChange()
-  }
 
   return (
     <div className="flex-1 overflow-y-auto p-6">
-      <div className="max-w-md">
+      <div className="max-w-3xl">
         <AvatarForm me={me} onChange={onChange} />
-        <form onSubmit={(e) => void rename(e)} className="space-y-5">
-          <TextField label="Display name" name="display-name" defaultValue={me.display_name} maxLength={40} autoComplete="nickname" error={error || undefined} required />
-          <div className="flex items-center gap-4">
-            <button type="submit" className={buttonClass()}>Save name</button>
-            <p role="status" className="text-sm text-fg-muted">{note}</p>
-          </div>
-        </form>
+        <ProfileEditor me={me} onChange={onChange} />
+        <ThemePicker />
+      </div>
+      <div className="max-w-md">
         <AlertSettings />
         <h2 className="mt-14 mb-5 text-xl">Calls on this device</h2>
         <VoiceSettings />
@@ -145,7 +130,7 @@ function AlertSettings() {
   const row = 'flex min-h-11 items-center gap-3 text-sm'
   const box = 'size-5 shrink-0 accent-rose'
   return (
-    <fieldset className="mt-14">
+    <fieldset>
       <legend className="mb-3 text-xl">Alerts on this device</legend>
       <label className={row}>
         <input type="checkbox" checked={sound} onChange={(e) => { saveAlerts({ sound: e.target.checked }); play('message') }} className={box} />

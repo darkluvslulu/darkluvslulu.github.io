@@ -30,7 +30,7 @@ export function Pop({ label, onClose, wide, children }: { label: string; onClose
     }
   }, [])
   return (
-    <div ref={box} role="dialog" aria-label={label} tabIndex={-1} className={`left-1/2 max-w-[calc(100vw-1.5rem)] -translate-x-1/2 overflow-y-auto rounded-2xl border border-line bg-surface p-4 shadow-card focus-visible:outline-none ${wide ? 'fixed top-1/2 z-50 max-h-[calc(100dvh-2rem)] w-96 -translate-y-1/2' : 'absolute bottom-full z-10 max-h-[50dvh] w-max'}`}>
+    <div ref={box} role="dialog" aria-label={label} tabIndex={-1} className={`pop-in left-1/2 max-w-[calc(100vw-1.5rem)] -translate-x-1/2 overflow-y-auto rounded-2xl border border-line bg-surface p-4 shadow-card focus-visible:outline-none ${wide ? 'fixed top-1/2 z-50 max-h-[calc(100dvh-2rem)] w-96 -translate-y-1/2' : 'absolute bottom-full z-10 max-h-[50dvh] w-max'}`}>
       {children}
     </div>
   )

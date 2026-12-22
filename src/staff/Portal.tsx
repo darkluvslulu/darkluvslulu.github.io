@@ -8,6 +8,7 @@ import { googleReply } from './google'
 import { LoginForm } from './LoginForm'
 import { signOut, stopPush } from './push'
 import { PasswordForm } from './PasswordForm'
+import { currentTheme, paintTheme } from './looks'
 import { Workspace } from './Workspace'
 
 /** Decides what a visitor sees: login, set password, waiting for approval, or the workspace. */
@@ -17,6 +18,11 @@ export default function Portal() {
 
   const [finishing, setFinishing] = useState(googleReply !== undefined)
   const [googleError, setGoogleError] = useState('')
+
+  useEffect(() => {
+    paintTheme(currentTheme())
+    return () => paintTheme(null) // the public site keeps its own colours
+  }, [])
 
   useEffect(() => {
     void googleReply?.then((message) => {
