@@ -43,6 +43,9 @@ export const routeMeta: RouteMeta[] = [
   { path: '/terms', title: `Terms of use — ${brand}`, description: 'Terms governing use of the ROZE Group website.' },
 ]
 
+/** Prerendered but not public: noindex, and left out of the sitemap. */
+export const staffMeta: RouteMeta = { path: '/staff', title: `Staff — ${brand}`, description: 'Staff login.' }
+
 export const notFoundMeta = { title: `Page not found — ${brand}`, description: 'The page you were looking for does not exist.' }
 
 export const metaFor = (path: string) => routeMeta.find((r) => r.path === path)

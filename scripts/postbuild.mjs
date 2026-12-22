@@ -11,7 +11,8 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { routeMeta, notFoundMeta, tabTitle } from '../src/data/meta.ts'
+import { routeMeta, notFoundMeta, staffMeta, tabTitle } from '../src/data/meta.ts'
+import { backend } from '../src/data/backend.ts'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const dist = join(root, 'dist')
@@ -27,6 +28,8 @@ const { render: renderApp } = await import(pathToFileURL(join(ssrDir, 'entry-ser
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 const csp =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https:; base-uri 'self'; object-src 'none'"
+// The staff portal may talk to its own backend (HTTPS and live updates) and nothing else.
+const staffCsp = csp.replace("connect-src 'self' https:", `connect-src 'self' ${backend.url} ${backend.url.replace('https:', 'wss:')}`)
 const urlFor = (path) => (path === '/' ? `${siteUrl}/` : `${siteUrl}${path}/`)
 const appUrl = (path) => (path === '/' ? basePath : `${basePath}${path.slice(1)}`)
 
@@ -42,10 +45,11 @@ const heroPreload = `<link rel="preload" href="${basePath}brand/rose.webp" as="i
 
 async function page({ title, description, path }, { hydrate }) {
   const markup = await renderApp(appUrl(path ?? '/__not-found__'))
-  const head = [`<meta http-equiv="Content-Security-Policy" content="${csp}" />`, ...fontPreloads]
+  const isPublic = path !== null && path !== staffMeta.path
+  const head = [`<meta http-equiv="Content-Security-Policy" content="${path === staffMeta.path ? staffCsp : csp}" />`, ...fontPreloads]
   if (path === '/') head.push(heroPreload)
-  if (path === null) head.push('<meta name="robots" content="noindex" />')
-  if (siteUrl && path !== null) {
+  if (!isPublic) head.push('<meta name="robots" content="noindex" />')
+  if (siteUrl && isPublic) {
     head.push(`<link rel="canonical" href="${urlFor(path)}" />`, `<meta property="og:url" content="${urlFor(path)}" />`)
   }
   if (siteUrl) {
@@ -70,7 +74,7 @@ async function page({ title, description, path }, { hydrate }) {
     .replace('<div id="root"></div>', `<div id="root"${hydrate ? ' data-ssr="route"' : ''}>${markup}</div>`)
 }
 
-for (const r of routeMeta) {
+for (const r of [...routeMeta, staffMeta]) {
   const out = r.path === '/' ? join(dist, 'index.html') : join(dist, r.path, 'index.html')
   mkdirSync(dirname(out), { recursive: true })
   writeFileSync(out, await page(r, { hydrate: true }))
@@ -83,4 +87,4 @@ if (siteUrl) {
   writeFileSync(join(dist, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`)
 }
 rmSync(ssrDir, { recursive: true, force: true })
-console.log(`postbuild: prerendered ${routeMeta.length} routes + 404.html${siteUrl ? ' + sitemap.xml' : ' (VITE_SITE_URL unset: no canonical/sitemap)'}`)
+console.log(`postbuild: prerendered ${routeMeta.length} routes + /staff + 404.html${siteUrl ? ' + sitemap.xml' : ' (VITE_SITE_URL unset: no canonical/sitemap)'}`)

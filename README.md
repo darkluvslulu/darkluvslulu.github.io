@@ -75,6 +75,17 @@ tags and `sitemap.xml` use the real address automatically. A different repositor
 With neither set, the contact form is shown **disabled** with a notice that online enquiries are not open. It never
 claims a message was sent. No official ROZE email address is included in this repository. See `.env.example`.
 
+## Staff portal (`/staff`)
+
+Invite-only login and chat, backed by Supabase. The page is static; the database rules in
+`supabase/setup.sql` decide who can read and write. The URL and publishable key in
+`src/data/backend.ts` are public by design. **Never commit the secret / `service_role` key.**
+
+1. In Supabase, turn off **Allow new users to sign up**.
+2. Run `supabase/setup.sql` in the SQL Editor (safe to run again).
+3. Add people under **Authentication → Users**. The first account becomes the admin; later ones
+   have no access until an admin approves them under **Members** in the portal.
+
 ## Security
 
 - No cookies, analytics or third-party scripts. Fonts are self-hosted via `@fontsource-variable`.

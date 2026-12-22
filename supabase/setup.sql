@@ -1,0 +1,216 @@
+-- ROZE staff portal: tables, access rules and live updates.
+-- Run in the Supabase dashboard: SQL Editor -> New query -> paste -> Run.
+-- Safe to run again; it never deletes members, channels or messages.
+--
+-- The website's code and publishable key are public, so THIS file is the security
+-- boundary: every read and write is checked here, whatever the page does.
+
+begin;
+
+-- ---------- Tables ----------------------------------------------------------
+
+create table if not exists public.profiles (
+  id           uuid primary key references auth.users (id) on delete cascade,
+  display_name text not null check (display_name = btrim(display_name) and char_length(display_name) between 1 and 40),
+  role         text not null default 'staff' check (role in ('admin', 'staff')),
+  active       boolean not null default false,
+  created_at   timestamptz not null default now()
+);
+-- Nobody can take a name that is already in use.
+create unique index if not exists profiles_display_name_key on public.profiles (lower(display_name));
+
+create table if not exists public.channels (
+  id          uuid primary key default gen_random_uuid(),
+  name        text not null unique check (name ~ '^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$'),
+  description text not null default '' check (char_length(description) <= 200),
+  created_at  timestamptz not null default now()
+);
+
+create table if not exists public.messages (
+  id         bigint generated always as identity primary key,
+  channel_id uuid not null references public.channels (id) on delete cascade,
+  author_id  uuid default auth.uid() references public.profiles (id) on delete set null,
+  body       text not null check (btrim(body) <> '' and char_length(body) <= 4000),
+  created_at timestamptz not null default now(),
+  edited_at  timestamptz
+);
+create index if not exists messages_channel_idx on public.messages (channel_id, id desc);
+create index if not exists messages_author_idx on public.messages (author_id);
+
+-- ---------- Helpers (in a schema the API does not expose) --------------------
+
+create schema if not exists private;
+revoke all on schema private from public;
+grant usage on schema private to authenticated;
+
+create or replace function private.is_active() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and active)
+$$;
+
+create or replace function private.is_admin() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and active and role = 'admin')
+$$;
+
+-- Every new account gets a profile that has NO access until an admin approves it.
+-- The one exception is the very first account, which becomes the admin.
+create or replace function private.create_profile(user_id uuid, email text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  wanted   text := coalesce(nullif(btrim(left(split_part(coalesce(email, ''), '@', 1), 30)), ''), 'member');
+  is_first boolean;
+begin
+  lock table public.profiles in share row exclusive mode;
+  is_first := not exists (select 1 from public.profiles);
+  if exists (select 1 from public.profiles where lower(display_name) = lower(wanted)) then
+    wanted := wanted || '-' || left(user_id::text, 8);
+  end if;
+  insert into public.profiles (id, display_name, role, active)
+  values (user_id, wanted, case when is_first then 'admin' else 'staff' end, is_first)
+  on conflict (id) do nothing;
+end
+$$;
+
+create or replace function private.on_user_created() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.create_profile(new.id, new.email);
+  return new;
+end
+$$;
+
+create or replace function private.on_message_updated() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.body is distinct from old.body then new.edited_at := now(); end if;
+  return new;
+end
+$$;
+
+revoke all on all functions in schema private from public;
+grant execute on function private.is_active(), private.is_admin() to authenticated;
+
+drop trigger if exists on_staff_user_created on auth.users;
+create trigger on_staff_user_created after insert on auth.users
+  for each row execute function private.on_user_created();
+
+drop trigger if exists on_message_updated on public.messages;
+create trigger on_message_updated before update on public.messages
+  for each row execute function private.on_message_updated();
+
+-- Accounts that already existed before this script ran.
+do $$
+declare u record;
+begin
+  for u in select id, email from auth.users where id not in (select id from public.profiles) order by created_at loop
+    perform private.create_profile(u.id, u.email);
+  end loop;
+end
+$$;
+
+-- Admins change other people's role and access through this function only.
+-- You cannot change yourself, so there is always at least one admin left.
+create or replace function public.set_member(member uuid, new_role text, new_active boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  -- Lock first, so two admins cannot remove each other at the same moment.
+  lock table public.profiles in share row exclusive mode;
+  if not private.is_admin() then
+    raise exception 'Only admins can manage members' using errcode = '42501';
+  end if;
+  if member = auth.uid() then
+    raise exception 'You cannot change your own access' using errcode = '42501';
+  end if;
+  update public.profiles set role = new_role, active = new_active where id = member;
+  if not found then raise exception 'Member not found' using errcode = 'P0002'; end if;
+end
+$$;
+revoke all on function public.set_member(uuid, text, boolean) from public, anon;
+grant execute on function public.set_member(uuid, text, boolean) to authenticated;
+
+-- ---------- Access rules ----------------------------------------------------
+
+alter table public.profiles enable row level security;
+alter table public.channels enable row level security;
+alter table public.messages enable row level security;
+
+-- Start from nothing, then allow only what the portal needs. Logged-out visitors get nothing.
+revoke all on public.profiles, public.channels, public.messages from public, anon, authenticated;
+grant select on public.profiles, public.channels, public.messages to authenticated;
+grant update (display_name) on public.profiles to authenticated;
+grant insert (name, description), update (name, description), delete on public.channels to authenticated;
+grant insert (channel_id, body), update (body), delete on public.messages to authenticated;
+
+drop policy if exists "read profiles" on public.profiles;
+create policy "read profiles" on public.profiles for select to authenticated
+  using (id = (select auth.uid()) or (select private.is_active()));
+
+drop policy if exists "rename self" on public.profiles;
+create policy "rename self" on public.profiles for update to authenticated
+  using (id = (select auth.uid()) and (select private.is_active()))
+  with check (id = (select auth.uid()));
+
+drop policy if exists "read channels" on public.channels;
+create policy "read channels" on public.channels for select to authenticated
+  using ((select private.is_active()));
+
+drop policy if exists "admins add channels" on public.channels;
+create policy "admins add channels" on public.channels for insert to authenticated
+  with check ((select private.is_admin()));
+
+drop policy if exists "admins edit channels" on public.channels;
+create policy "admins edit channels" on public.channels for update to authenticated
+  using ((select private.is_admin())) with check ((select private.is_admin()));
+
+drop policy if exists "admins delete channels" on public.channels;
+create policy "admins delete channels" on public.channels for delete to authenticated
+  using ((select private.is_admin()));
+
+drop policy if exists "read messages" on public.messages;
+create policy "read messages" on public.messages for select to authenticated
+  using ((select private.is_active()));
+
+drop policy if exists "post as self" on public.messages;
+create policy "post as self" on public.messages for insert to authenticated
+  with check (author_id = (select auth.uid()) and (select private.is_active()));
+
+drop policy if exists "edit own messages" on public.messages;
+create policy "edit own messages" on public.messages for update to authenticated
+  using (author_id = (select auth.uid()) and (select private.is_active()))
+  with check (author_id = (select auth.uid()));
+
+drop policy if exists "delete own or as admin" on public.messages;
+create policy "delete own or as admin" on public.messages for delete to authenticated
+  using ((author_id = (select auth.uid()) and (select private.is_active())) or (select private.is_admin()));
+
+-- ---------- Live updates ----------------------------------------------------
+
+do $$
+declare t text;
+begin
+  foreach t in array array['profiles', 'channels', 'messages'] loop
+    if not exists (select 1 from pg_publication_tables
+                   where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end
+$$;
+
+-- ---------- Starter channels (only when there are none) ----------------------
+
+insert into public.channels (name, description)
+select v.name, v.description
+from (values
+  ('general', 'Everything ROZE'),
+  ('tempo', 'TEMPO development'),
+  ('matter', 'MATTER development'),
+  ('luav', 'LUAV development')
+) as v (name, description)
+where not exists (select 1 from public.channels);
+
+commit;
+
+-- Make the API pick up the new tables straight away.
+notify pgrst, 'reload schema';

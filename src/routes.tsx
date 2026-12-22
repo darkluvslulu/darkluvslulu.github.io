@@ -42,4 +42,6 @@ export const routes: RouteObject[] = [
       { path: '*', element: <NotFoundPage /> },
     ],
   },
+  // Outside RootLayout: the staff portal is a full-height app without the site chrome.
+  { path: 'staff', element: load('StaffPage', () => import('./pages/StaffPage')), errorElement: <ErrorPage /> },
 ]

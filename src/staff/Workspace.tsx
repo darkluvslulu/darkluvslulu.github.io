@@ -1,0 +1,172 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { Hash, LogOut, Menu, Plus, Settings, Users, X } from 'lucide-react'
+import { TextField } from '../components/ui/Field'
+import { Wordmark } from '../components/ui/Wordmark'
+import { buttonClass } from '../lib/button'
+import { explain, supabase, type Channel, type Profile } from './client'
+import { AccountPanel, MembersPanel } from './Panels'
+import { ChannelView } from './ChannelView'
+
+type View = { kind: 'channel'; id: string } | { kind: 'members' } | { kind: 'account' } | { kind: 'new-channel' }
+
+const item = 'flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm'
+
+export function Workspace({ me }: { me: Profile }) {
+  const [channels, setChannels] = useState<Channel[]>()
+  const [profiles, setProfiles] = useState<Profile[]>([])
+  const [view, setView] = useState<View>()
+  const [unread, setUnread] = useState<ReadonlySet<string>>(new Set())
+  const [menu, setMenu] = useState(false)
+  const [error, setError] = useState('')
+  const [online, setOnline] = useState(true)
+  const isAdmin = me.role === 'admin'
+
+  // Falls back to the first channel at the start, or when the open one is deleted.
+  const open: View | undefined =
+    view && (view.kind !== 'channel' || channels?.some((c) => c.id === view.id))
+      ? view
+      : channels?.[0] && { kind: 'channel', id: channels[0].id }
+  const channel = open?.kind === 'channel' ? channels?.find((c) => c.id === open.id) : undefined
+
+  const openId = useRef<string>(undefined)
+  useEffect(() => { openId.current = channel?.id }, [channel?.id])
+
+  const refresh = useCallback(async () => {
+    const [c, p] = await Promise.all([
+      supabase.from('channels').select('*').order('created_at').order('name'),
+      supabase.from('profiles').select('*').order('display_name'),
+    ])
+    const failed = c.error ?? p.error
+    setError(failed ? explain(failed) : '')
+    if (c.data) setChannels(c.data)
+    if (p.data) setProfiles(p.data)
+  }, [])
+
+  useEffect(() => {
+    const load = () => void refresh()
+    const live = supabase
+      .channel(`workspace-${crypto.randomUUID()}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'channels' }, load)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, load)
+      .on<{ channel_id: string }>('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, ({ new: m }) => {
+        if (m.channel_id !== openId.current) setUnread((s) => new Set(s).add(m.channel_id))
+      })
+      .subscribe((status) => {
+        setOnline(status === 'SUBSCRIBED')
+        if (status === 'SUBSCRIBED') load()
+      })
+    // Don't wait for live updates: the portal still works without them.
+    load()
+    return () => void supabase.removeChannel(live)
+  }, [refresh])
+
+  const go = (next: View) => {
+    setView(next)
+    setMenu(false)
+    if (next.kind === 'channel') {
+      setUnread((s) => { const n = new Set(s); n.delete(next.id); return n })
+    }
+  }
+  const navClass = (on: boolean) => `${item} ${on ? 'bg-surface text-fg' : 'text-fg-muted hover:bg-surface/60 hover:text-fg'}`
+  const waiting = isAdmin ? profiles.filter((p) => !p.active).length : 0
+
+  return (
+    <div className="flex h-dvh">
+      <aside
+        id="staff-menu"
+        className={`${menu ? 'flex' : 'hidden'} fixed inset-0 z-20 w-full flex-col bg-bg-2 p-3 md:static md:flex md:w-64 md:shrink-0 md:border-r md:border-line`}
+      >
+        <div className="flex h-12 items-center justify-between px-3">
+          <a href={import.meta.env.BASE_URL} aria-label="ROZE Group — home"><Wordmark /></a>
+          <button type="button" aria-label="Close menu" onClick={() => setMenu(false)} className="grid size-11 place-items-center md:hidden"><X className="size-5" strokeWidth={1.5} /></button>
+        </div>
+        <nav aria-label="Channels" className="mt-4 flex-1 overflow-y-auto">
+          <p className="eyebrow mb-3 px-3">Channels</p>
+          <ul className="space-y-1">
+            {channels?.map((c) => (
+              <li key={c.id}>
+                <button type="button" aria-current={channel?.id === c.id ? 'page' : undefined} onClick={() => go({ kind: 'channel', id: c.id })} className={navClass(channel?.id === c.id)}>
+                  <Hash aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.5} />
+                  <span className="truncate">{c.name}</span>
+                  {unread.has(c.id) && channel?.id !== c.id && <span className="ml-auto size-2 shrink-0 rounded-full bg-rose"><span className="sr-only">New messages</span></span>}
+                </button>
+              </li>
+            ))}
+            {isAdmin && (
+              <li>
+                <button type="button" onClick={() => go({ kind: 'new-channel' })} className={navClass(open?.kind === 'new-channel')}>
+                  <Plus aria-hidden="true" className="size-4" strokeWidth={1.5} /> Add channel
+                </button>
+              </li>
+            )}
+          </ul>
+        </nav>
+        <div className="mt-3 space-y-1 border-t border-line pt-3">
+          <button type="button" onClick={() => go({ kind: 'members' })} className={navClass(open?.kind === 'members')}>
+            <Users aria-hidden="true" className="size-4" strokeWidth={1.5} /> Members
+            {waiting > 0 && <span className="ml-auto text-xs text-rose">{waiting} without access</span>}
+          </button>
+          <button type="button" onClick={() => go({ kind: 'account' })} className={navClass(open?.kind === 'account')}>
+            <Settings aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.5} /> <span className="truncate">{me.display_name}</span>
+          </button>
+          <button type="button" onClick={() => void supabase.auth.signOut({ scope: 'local' })} className={navClass(false)}>
+            <LogOut aria-hidden="true" className="size-4" strokeWidth={1.5} /> Sign out
+          </button>
+        </div>
+      </aside>
+
+      <main className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-16 shrink-0 items-center gap-3 border-b border-line px-4 md:px-6">
+          <button type="button" aria-label="Open menu" aria-expanded={menu} aria-controls="staff-menu" onClick={() => setMenu(true)} className="-ml-2 grid size-11 shrink-0 place-items-center md:hidden"><Menu className="size-5" strokeWidth={1.5} /></button>
+          <div className="min-w-0">
+            <h1 className="truncate text-base">
+              {channel ? `#${channel.name}` : open?.kind === 'members' ? 'Members' : open?.kind === 'account' ? 'Your account' : open?.kind === 'new-channel' ? 'Add a channel' : 'Staff'}
+            </h1>
+            {channel?.description && <p className="truncate text-xs text-fg-muted">{channel.description}</p>}
+          </div>
+          {channel && isAdmin && <DeleteChannel key={channel.id} channel={channel} onError={setError} onDone={() => void refresh()} />}
+        </header>
+        {!online && <p role="status" className="border-b border-line px-6 py-2 text-xs text-fg-muted">Connecting to live updates…</p>}
+        {error && <p role="alert" className="border-b border-line px-6 py-2 text-sm text-[#e8b4b4]">{error}</p>}
+        {channel && <ChannelView key={channel.id} channel={channel} me={me} profiles={profiles} />}
+        {open?.kind === 'members' && <MembersPanel me={me} profiles={profiles} onChange={() => void refresh()} />}
+        {open?.kind === 'account' && <AccountPanel me={me} />}
+        {open?.kind === 'new-channel' && isAdmin && <NewChannel onDone={async (id) => { await refresh(); go({ kind: 'channel', id }) }} />}
+        {channels?.length === 0 && !open && <p className="p-6 text-sm text-fg-muted">There are no channels yet.{isAdmin ? ' Add one from the menu.' : ''}</p>}
+      </main>
+    </div>
+  )
+}
+
+function DeleteChannel({ channel, onDone, onError }: { channel: Channel; onDone: () => void; onError: (e: string) => void }) {
+  const remove = async () => {
+    if (!window.confirm(`Delete #${channel.name} and every message in it? This cannot be undone.`)) return
+    const { error } = await supabase.from('channels').delete().eq('id', channel.id)
+    if (error) onError(explain(error))
+    else onDone()
+  }
+  return <button type="button" onClick={() => void remove()} className="ml-auto min-h-11 shrink-0 text-xs text-fg-muted hover:text-fg">Delete channel</button>
+}
+
+function NewChannel({ onDone }: { onDone: (id: string) => Promise<void> }) {
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const form = new FormData(e.currentTarget)
+    const name = String(form.get('channel-name')).trim().toLowerCase().replace(/^#/, '').replace(/\s+/g, '-')
+    if (!/^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/.test(name)) return setError('Use up to 32 letters, numbers and dashes.')
+    setBusy(true)
+    const { data, error: failed } = await supabase.from('channels').insert({ name, description: String(form.get('channel-description')).trim() }).select('id').single()
+    setBusy(false)
+    if (failed) setError(explain(failed))
+    else await onDone(data.id)
+  }
+  return (
+    <form onSubmit={(e) => void submit(e)} className="w-full max-w-md space-y-5 overflow-y-auto p-6">
+      <TextField label="Name" name="channel-name" maxLength={33} placeholder="sora" error={error || undefined} required autoFocus />
+      <TextField label="Description (optional)" name="channel-description" maxLength={200} />
+      <button type="submit" disabled={busy} className={`${buttonClass()} disabled:opacity-60`}>{busy ? 'Adding…' : 'Add channel'}</button>
+    </form>
+  )
+}
