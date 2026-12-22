@@ -136,7 +136,7 @@ export default function VenturePage() {
         )}
       </article>
 
-      <section aria-labelledby="related-title">
+      <section className="bg-bg-2" aria-labelledby="related-title">
         <div className="container-page py-(--spacing-section)">
           <p className="eyebrow">Also from ROZE</p>
           <h2 id="related-title" className="mt-5 text-title">Related ventures</h2>

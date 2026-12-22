@@ -3,7 +3,7 @@ import { Reveal } from '../ui/Reveal'
 
 export function Philosophy({ title = 'Built with intention.' }: { title?: string }) {
   return (
-    <section aria-labelledby="philosophy-title">
+    <section aria-labelledby="philosophy-title" className="border-t border-line">
       <div className="container-page grid gap-14 py-(--spacing-section) lg:grid-cols-12">
         <Reveal className="lg:col-span-4">
           <p className="eyebrow">Philosophy</p>
