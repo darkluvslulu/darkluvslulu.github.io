@@ -7,6 +7,7 @@ export const site = {
     'ROZE Group is an independent group building products and experiences across technology, security, entertainment and digital innovation.',
   /** Absolute public URL including base path, e.g. https://darkluvslulu.github.io. Empty when not configured. */
   url: trimSlash((import.meta.env.VITE_SITE_URL as string | undefined) ?? ''),
+  youtube: 'https://www.youtube.com/@ROZEGROUP',
   contactEndpoint: (import.meta.env.VITE_CONTACT_ENDPOINT as string | undefined) ?? '',
   contactEmail: (import.meta.env.VITE_CONTACT_EMAIL as string | undefined) ?? '',
 } as const
