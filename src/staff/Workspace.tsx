@@ -3,7 +3,8 @@ import { Hash, LogOut, Menu, Phone, Plus, Users, X } from 'lucide-react'
 import { TextField } from '../components/ui/Field'
 import { Wordmark } from '../components/ui/Wordmark'
 import { buttonClass } from '../lib/button'
-import { explain, supabase, type Channel, type Profile } from './client'
+import { explain, supabase, type Channel, type Message, type Profile } from './client'
+import { allowPopups, permission, play, popup, ring, saveAlerts, unlockSound, useAlerts } from './alerts'
 import { removeFiles } from './media'
 import { Avatar } from './Avatar'
 import { AccountPanel, MembersPanel } from './Panels'
@@ -28,7 +29,9 @@ export function Workspace({ me }: { me: Profile }) {
   const [callId, setCallId] = useState<string>()
   const [inCall, setInCall] = useState(false)
   const [callNote, setCallNote] = useState('')
-  const calls = useCalls(me.id, inCall ? callId : undefined)
+  const alerts = useAlerts()
+  const [incoming, setIncoming] = useState<{ id: string; by: string }>()
+  const calls = useCalls(me.id, inCall ? callId : undefined, (id, by) => setIncoming({ id, by }))
   const callChannel = channels?.find((c) => c.id === callId)
   const isAdmin = me.role === 'admin'
   // The refreshed copy, so a new name or picture shows even without live updates.
@@ -41,8 +44,41 @@ export function Workspace({ me }: { me: Profile }) {
       : channels?.[0] && { kind: 'channel', id: channels[0].id }
   const channel = open?.kind === 'channel' ? channels?.find((c) => c.id === open.id) : undefined
 
-  const openId = useRef<string>(undefined)
-  useEffect(() => { openId.current = channel?.id }, [channel?.id])
+  const go = (next: View) => {
+    setView(next)
+    setMenu(false)
+    if (next.kind === 'channel') {
+      setUnread((s) => { const n = new Set(s); n.delete(next.id); return n })
+    }
+  }
+  const nameOf = (id: string | null) => profiles.find((p) => p.id === id)?.display_name ?? 'Someone'
+  const onMessage = (m: Message) => {
+    const looking = document.visibilityState === 'visible' && document.hasFocus()
+    if (m.channel_id !== channel?.id) setUnread((s) => new Set(s).add(m.channel_id))
+    else if (looking) return
+    if (m.author_id === me.id) return
+    play('message')
+    const text = m.body || (m.media_type?.startsWith('video/') ? 'Sent a video' : 'Sent a picture')
+    popup(`${nameOf(m.author_id)} in #${channels?.find((c) => c.id === m.channel_id)?.name ?? 'chat'}`, text.slice(0, 140), `chat-${m.channel_id}`, () => go({ kind: 'channel', id: m.channel_id }))
+  }
+  // The live subscription outlasts each render, so it reaches the newest handler through this.
+  const latest = useRef({ onMessage })
+  useEffect(() => { latest.current = { onMessage } })
+
+  useEffect(unlockSound, [])
+
+  // A new call rings until it is joined, put away or over. Someone already in a call only sees it.
+  const caller = incoming && calls.has(incoming.id) && callId !== incoming.id ? incoming : undefined
+  const callerChannel = caller && channels?.find((c) => c.id === caller.id)
+  const callerText = caller && callerChannel ? `${nameOf(caller.by)} started a call in #${callerChannel.name}` : ''
+  const busy = callId !== undefined
+  const callerId = callerChannel?.id
+  useEffect(() => {
+    if (!callerId || !callerText) return
+    const close = popup(callerText, 'Click to open the portal and join.', `call-${callerId}`, () => setView({ kind: 'channel', id: callerId }))
+    const hush = busy ? undefined : ring()
+    return () => { close(); hush?.() }
+  }, [callerId, callerText, busy])
 
   const refresh = useCallback(async () => {
     const [c, p] = await Promise.all([
@@ -61,9 +97,7 @@ export function Workspace({ me }: { me: Profile }) {
       .channel(`workspace-${crypto.randomUUID()}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'channels' }, load)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, load)
-      .on<{ channel_id: string }>('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, ({ new: m }) => {
-        if (m.channel_id !== openId.current) setUnread((s) => new Set(s).add(m.channel_id))
-      })
+      .on<Message>('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, ({ new: m }) => latest.current.onMessage(m))
       .subscribe((status) => {
         setOnline(status === 'SUBSCRIBED')
         if (status === 'SUBSCRIBED') load()
@@ -73,16 +107,10 @@ export function Workspace({ me }: { me: Profile }) {
     return () => void supabase.removeChannel(live)
   }, [refresh])
 
-  const go = (next: View) => {
-    setView(next)
-    setMenu(false)
-    if (next.kind === 'channel') {
-      setUnread((s) => { const n = new Set(s); n.delete(next.id); return n })
-    }
-  }
   const joinCall = (id: string) => {
     setInCall(false)
     setCallNote('')
+    setIncoming(undefined)
     setCallId(id)
   }
   const navClass = (on: boolean) => `${item} ${on ? 'bg-surface text-fg' : 'text-fg-muted hover:bg-surface/60 hover:text-fg'}`
@@ -151,6 +179,21 @@ export function Workspace({ me }: { me: Profile }) {
           )}
           {channel && isAdmin && <DeleteChannel key={channel.id} channel={channel} onError={setError} onDone={() => void refresh()} />}
         </header>
+        {caller && callerText && (
+          <div role="alert" className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-4 py-3 md:px-6">
+            <Phone aria-hidden="true" className="size-4 shrink-0 text-rose" strokeWidth={1.75} />
+            <p className="min-w-0 flex-1 text-sm">{callerText}</p>
+            <button type="button" onClick={() => { go({ kind: 'channel', id: caller.id }); joinCall(caller.id) }} className={buttonClass()}>{busy ? 'Switch to it' : 'Join'}</button>
+            <button type="button" onClick={() => setIncoming(undefined)} className="min-h-11 text-sm text-fg-muted hover:text-fg">Dismiss</button>
+          </div>
+        )}
+        {!alerts.asked && permission() === 'default' && (
+          <div className="flex flex-wrap items-center gap-x-4 border-b border-line px-4 py-1 text-sm md:px-6">
+            <p className="min-w-0 flex-1 py-2 text-fg-muted">Get notified about calls and messages when you’re in another tab?</p>
+            <button type="button" onClick={() => void allowPopups()} className="min-h-11 text-rose hover:text-fg">Turn on</button>
+            <button type="button" onClick={() => saveAlerts({ asked: true })} className="min-h-11 text-fg-muted hover:text-fg">Not now</button>
+          </div>
+        )}
         {!online && <p role="status" className="border-b border-line px-6 py-2 text-xs text-fg-muted">Connecting to live updates…</p>}
         {error && <p role="alert" className="border-b border-line px-6 py-2 text-sm text-[#e8b4b4]">{error}</p>}
         {callNote && <p role="alert" className="border-b border-line px-6 py-2 text-sm text-[#e8b4b4]">{callNote}</p>}

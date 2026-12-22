@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ConnectionError, ConnectionErrorReason, DisconnectReason, Room, RoomEvent, Track, type Participant, type RemoteTrack, type Track as MediaTrack } from 'livekit-client'
 import { Maximize, Mic, MicOff, MonitorUp, PhoneOff, Video, VideoOff } from 'lucide-react'
 import { supabase, type Channel, type Profile } from './client'
+import { play } from './alerts'
 import { Avatar } from './Avatar'
 
 interface Props {
@@ -60,6 +61,8 @@ export default function Call({ channel, profiles, onConnected, onEnd }: Props) {
       handlers.current.onEnd(message)
     }
     for (const event of CHANGES) next.on(event, () => redraw((n) => n + 1))
+    next.on(RoomEvent.ParticipantConnected, () => play('join'))
+    next.on(RoomEvent.ParticipantDisconnected, () => play('leave'))
     next.on(RoomEvent.Disconnected, (reason) => {
       if (!joined) return // the failed connect below reports the real cause
       if (reason === DisconnectReason.CLIENT_INITIATED) end('')
@@ -78,6 +81,7 @@ export default function Call({ channel, profiles, onConnected, onEnd }: Props) {
       joined = true
       if (!live) return void next.disconnect()
       setRoom(next)
+      play('join')
       handlers.current.onConnected()
       try {
         await next.localParticipant.setMicrophoneEnabled(true)

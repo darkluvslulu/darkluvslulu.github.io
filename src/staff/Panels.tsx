@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { TextField } from '../components/ui/Field'
 import { buttonClass } from '../lib/button'
 import { explain, supabase, type Profile } from './client'
+import { allowPopups, permission, play, saveAlerts, useAlerts } from './alerts'
 import { Avatar } from './Avatar'
 import { removeFiles, uploadAvatar } from './media'
 import { PasswordForm } from './PasswordForm'
@@ -78,6 +79,7 @@ export function AccountPanel({ me, onChange }: { me: Profile; onChange: () => vo
             <p role="status" className="text-sm text-fg-muted">{note}</p>
           </div>
         </form>
+        <AlertSettings />
         <h2 className="mt-14 mb-5 text-xl">Change password</h2>
         {passwordNote
           ? <p role="status" className="text-sm text-fg-muted">Your password has been changed.</p>
@@ -129,5 +131,29 @@ function AvatarForm({ me, onChange }: { me: Profile; onChange: () => void }) {
       </div>
       {error && <p role="alert" className="mt-4 text-sm text-[#e8b4b4]">{error}</p>}
     </div>
+  )
+}
+
+/** Kept in this browser, so each device has its own. */
+function AlertSettings() {
+  const { sound, popups } = useAlerts()
+  const allowed = permission()
+  const row = 'flex min-h-11 items-center gap-3 text-sm'
+  const box = 'size-5 shrink-0 accent-rose'
+  return (
+    <fieldset className="mt-14">
+      <legend className="mb-3 text-xl">Alerts on this device</legend>
+      <label className={row}>
+        <input type="checkbox" checked={sound} onChange={(e) => { saveAlerts({ sound: e.target.checked }); play('message') }} className={box} />
+        Sounds for calls and messages
+      </label>
+      <label className={row}>
+        <input type="checkbox" disabled={allowed === 'denied' || allowed === 'unsupported'} checked={popups && allowed === 'granted'} onChange={(e) => { if (e.target.checked) void allowPopups(); else saveAlerts({ popups: false }) }} className={box} />
+        Pop-up notifications when you’re in another tab or app
+      </label>
+      {allowed === 'denied' && <p className="text-sm text-fg-muted">Your browser is blocking these. Allow notifications for this site in its settings, then refresh.</p>}
+      {allowed === 'unsupported' && <p className="text-sm text-fg-muted">This browser doesn’t support them.</p>}
+      <p className="mt-2 text-xs text-fg-muted">Alerts work while the staff portal is open, even in the background.</p>
+    </fieldset>
   )
 }
