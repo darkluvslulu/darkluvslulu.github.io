@@ -4,6 +4,7 @@ import { Avatar } from './Avatar'
 import { Attachment } from './Attachment'
 import { MessageBody } from './MessageBody'
 import { hueOf, useProfileCard } from './looks'
+import { LiveBadge } from './LiveParts'
 import { removeFiles } from './media'
 import { EMOJI, explain, preview, supabase, type Message, type Profile, type Reaction } from './client'
 
@@ -110,6 +111,7 @@ export function MessageItem({ message, previous, people, me, parent, reactions, 
               {profile
                 ? <button type="button" onClick={() => showProfile(profile.id)} className="text-sm font-medium hover:underline" style={{ color: `hsl(${hueOf(profile)} 55% 82%)` }}>{author}</button>
                 : <span className="text-sm font-medium text-highlight">{author}</span>}
+              <LiveBadge member={profile?.id} />
               <time dateTime={message.created_at} className="text-xs text-fg-muted">{time.format(at)}</time>
               {message.pinned_at && <Pin aria-label="Pinned" className="size-3 self-center text-rose" strokeWidth={1.75} />}
             </p>

@@ -92,6 +92,7 @@ Login and chat with admin approval, backed by Supabase. The page is static; the 
 4. For calls and notifications: deploy `supabase/functions/staff/index.ts` as an Edge Function (live
    address: `super-api`, set in `src/staff/backendFunction.ts`) with **Verify JWT** off. Calls also need the
    secrets `LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`.
+   LIVE badges need `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET` from an app on dev.twitch.tv.
 5. New people have no access until an admin approves them under **Members** in the portal.
 
 ## Security

@@ -13,6 +13,8 @@ export type Profile = {
   banner?: string | null
   status?: string
   bio?: string
+  /** Their Twitch name, as they typed it: nobody has checked that it is theirs. */
+  twitch?: string | null
 }
 export type Channel = { id: string; name: string; description: string; created_at: string; dm_a?: string | null; dm_b?: string | null; emoji?: string | null; hue?: number | null }
 export type Message = {
@@ -51,7 +53,7 @@ type Table<Row, Insert, Update> = { Row: Row; Insert: Insert; Update: Update; Re
 type Database = {
   public: {
     Tables: {
-      profiles: Table<Profile, Record<string, never>, Partial<Pick<Profile, 'display_name' | 'avatar_path' | 'hue' | 'banner' | 'status' | 'bio'>>>
+      profiles: Table<Profile, Record<string, never>, Partial<Pick<Profile, 'display_name' | 'avatar_path' | 'hue' | 'banner' | 'status' | 'bio' | 'twitch'>>>
       channels: Table<Channel, { name: string; description: string }, Partial<Pick<Channel, 'name' | 'description' | 'emoji' | 'hue'>>>
       messages: Table<Message, Pick<Message, 'channel_id' | 'body' | 'media_path' | 'media_type' | 'media_width' | 'media_height' | 'reply_to'>, { body: string }>
       reactions: Table<Reaction, { message_id: number; emoji: string }, Record<string, never>>

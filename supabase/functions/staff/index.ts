@@ -1,6 +1,7 @@
-// ROZE staff portal: the two jobs a browser can't be trusted with.
+// ROZE staff portal: the three jobs a browser can't be trusted with.
 //  1. Hands an approved member a short-lived pass to join a channel's call.
 //  2. Sends notifications to members' devices, also while the portal is closed.
+//  3. Asks Twitch which members are live, which needs a secret.
 //
 // Deploy in the Supabase dashboard: Edge Functions -> super-api -> Code. Replace everything in
 // index.ts with this file and deploy. Keep "Verify JWT" OFF: this code checks the member itself,
@@ -8,6 +9,7 @@
 //
 // Calls need three Edge Function secrets, which must never be put in this repository:
 //   LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET
+// The LIVE badges need two more: TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET
 // Notifications need nothing: the signing key is made on first use and kept in the database.
 
 declare const Deno: {
@@ -150,6 +152,50 @@ async function notify(sender: string, place: Place, noteFor: (name: string) => N
   return results.filter((r) => r.status === 'fulfilled').length
 }
 
+// ---------- Twitch ----------
+
+interface Stream { id: string; user_login: string; title: string; game_name: string; viewer_count: number; started_at: string; type: string }
+class Unconfigured extends Error {}
+
+// Kept while this copy of the function runs, so a busy portal still asks Twitch only now and then.
+let twitchToken: { value: string; until: number } | undefined
+let twitchAnswer: { names: string; until: number; streams: Stream[] } | undefined
+
+async function twitchPass(id: string, secret: string): Promise<string> {
+  if (twitchToken && twitchToken.until > Date.now()) return twitchToken.value
+  const got = await fetch('https://id.twitch.tv/oauth2/token', {
+    method: 'POST', signal: AbortSignal.timeout(10_000),
+    body: new URLSearchParams({ client_id: id, client_secret: secret, grant_type: 'client_credentials' }),
+  })
+  if (got.status === 400 || got.status === 401 || got.status === 403) throw new Unconfigured()
+  if (!got.ok) throw new Error('twitch')
+  const { access_token, expires_in } = (await got.json()) as { access_token: string; expires_in: number }
+  twitchToken = { value: access_token, until: Date.now() + (expires_in - 300) * 1000 }
+  return access_token
+}
+
+async function liveStreams(names: string[]): Promise<Stream[]> {
+  const id = Deno.env.get('TWITCH_CLIENT_ID')?.trim()
+  const secret = Deno.env.get('TWITCH_CLIENT_SECRET')?.trim()
+  if (!id || !secret) throw new Unconfigured()
+  const wanted = [...new Set(names)].sort()
+  const key = wanted.join()
+  if (twitchAnswer && twitchAnswer.names === key && twitchAnswer.until > Date.now()) return twitchAnswer.streams
+  const streams: Stream[] = []
+  for (let from = 0; from < wanted.length; from += 100) {
+    const query = wanted.slice(from, from + 100).map((n) => `user_login=${n}`).join('&')
+    const ask = async () => fetch(`https://api.twitch.tv/helix/streams?first=100&${query}`, {
+      headers: { authorization: `Bearer ${await twitchPass(id, secret)}`, 'client-id': id }, signal: AbortSignal.timeout(10_000),
+    })
+    let got = await ask()
+    if (got.status === 401) { twitchToken = undefined; got = await ask() } // the pass was withdrawn early
+    if (!got.ok) throw new Error('twitch')
+    streams.push(...((await got.json()) as { data: Stream[] }).data.filter((s) => s.type === 'live'))
+  }
+  twitchAnswer = { names: key, until: Date.now() + 30_000, streams }
+  return streams
+}
+
 // ---------- Requests ----------
 
 const isId = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value)
@@ -172,6 +218,17 @@ Deno.serve(async (req) => {
     if (!me) return reply(403, { error: 'access' })
 
     if (action === 'push-key') return reply(200, { key: (await signingKey()).public_key })
+
+    if (action === 'twitch-live') {
+      const members = (await read<{ id: string; twitch: string }>('profiles?select=id,twitch&active=eq.true&twitch=not.is.null'))
+        .filter((m) => /^[a-z0-9_]{2,25}$/.test(m.twitch))
+      if (members.length === 0) return reply(200, { live: [] })
+      const streams = new Map((await liveStreams(members.map((m) => m.twitch))).map((s) => [s.user_login.toLowerCase(), s]))
+      return reply(200, { live: members.flatMap((m) => {
+        const s = streams.get(m.twitch)
+        return s ? [{ id: s.id, member: m.id, login: m.twitch, title: s.title, game: s.game_name, viewers: s.viewer_count, started_at: s.started_at }] : []
+      }) })
+    }
 
     // Direct chats have their own action names, so an older copy of this function refuses them
     // instead of telling everyone.
@@ -218,7 +275,8 @@ Deno.serve(async (req) => {
       video: { room: body.channel_id, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: false },
     }, key)
     return reply(200, { url, token })
-  } catch {
+  } catch (e) {
+    if (e instanceof Unconfigured) return reply(503, { error: 'not_configured' })
     return reply(502, { error: 'upstream' })
   }
 })

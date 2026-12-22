@@ -50,8 +50,9 @@ export function resumePopups() {
 }
 
 /** Shows a pop-up, unless the person is already looking at the portal. Returns a way to close it. */
-export function popup(title: string, body: string, tag: string, onOpen: () => void): () => void {
-  if (pushIsOn()) return () => void clearPush(tag)
+/** `pushed` is false for things the server doesn't also send to this device. */
+export function popup(title: string, body: string, tag: string, onOpen: () => void, pushed = true): () => void {
+  if (pushed && pushIsOn()) return () => void clearPush(tag)
   if (!settings.popups || permission() !== 'granted' || (document.visibilityState === 'visible' && document.hasFocus())) return () => undefined
   try {
     const options: NotificationOptions & { renotify: boolean } = {

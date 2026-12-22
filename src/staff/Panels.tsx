@@ -4,6 +4,7 @@ import { explain, supabase, type Profile } from './client'
 import { allowPopups, permission, play, saveAlerts, stopPopups, useAlerts } from './alerts'
 import { Avatar } from './Avatar'
 import { removeFiles, uploadAvatar } from './media'
+import { LiveBadge } from './LiveParts'
 import { useProfileCard } from './looks'
 import { ProfileEditor, ThemePicker } from './LookSettings'
 import { VoiceSettings } from './VoiceSettings'
@@ -33,7 +34,7 @@ export function MembersPanel({ me, profiles, online, onMessage, onChange }: { me
           <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
             <Avatar profile={p} online={p.active && online.has(p.id)} />
             <div className="mr-auto min-w-0">
-              <p className="truncate text-sm font-medium"><button type="button" onClick={() => showProfile(p.id)} className="min-h-6 hover:underline">{p.display_name}</button>{p.id === me.id && <span className="text-fg-muted"> (you)</span>}</p>
+              <p className="truncate text-sm font-medium"><button type="button" onClick={() => showProfile(p.id)} className="min-h-6 hover:underline">{p.display_name}</button>{p.id === me.id && <span className="text-fg-muted"> (you)</span>} <LiveBadge member={p.id} /></p>
               <p className="text-xs text-fg-muted">{!p.active ? 'No access' : p.role === 'admin' ? 'Admin' : 'Staff'}{p.active && online.has(p.id) && ' · Online'}{p.status && ` · ${p.status}`}</p>
             </div>
             {p.active && p.id !== me.id && <button type="button" className={`${button} text-rose`} onClick={() => onMessage(p.id)}>Message</button>}

@@ -4,6 +4,7 @@ import { TextAreaField, TextField } from '../components/ui/Field'
 import { buttonClass } from '../lib/button'
 import { BANNERS, bannerStyle, hueOf, saveTheme, THEMES, useTheme, type Banner, type Theme } from './looks'
 import { ProfileFace } from './ProfileCard'
+import { twitchName } from './live'
 import { explain, supabase, type Profile } from './client'
 
 export function HueSlider({ label, value, onChange }: { label: string; value: number; onChange: (hue: number) => void }) {
@@ -45,6 +46,7 @@ export function ProfileEditor({ me, onChange }: { me: Profile; onChange: () => v
   const [name, setName] = useState(me.display_name)
   const [status, setStatus] = useState(me.status ?? '')
   const [bio, setBio] = useState(me.bio ?? '')
+  const [twitch, setTwitch] = useState(me.twitch ?? '')
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -54,6 +56,8 @@ export function ProfileEditor({ me, onChange }: { me: Profile; onChange: () => v
     setNote('')
     const display_name = name.trim()
     if (!display_name) return setError('Enter a name.')
+    const channel = twitchName(twitch)
+    if (channel === undefined) return setError('That doesn’t look like a Twitch name. Use the name from your channel’s address.')
     setBusy(true)
     // Only what changed, so a new name also saves where the database is not up to date yet.
     const change = {
@@ -62,11 +66,13 @@ export function ProfileEditor({ me, onChange }: { me: Profile; onChange: () => v
       ...(banner !== (me.banner ?? 'glow') && { banner }),
       ...(status.trim() !== (me.status ?? '') && { status: status.trim() }),
       ...(bio.trim() !== (me.bio ?? '') && { bio: bio.trim() }),
+      ...(channel !== (me.twitch ?? null) && { twitch: channel }),
     }
     const failed = Object.keys(change).length ? (await supabase.from('profiles').update(change).eq('id', me.id)).error : null
     setBusy(false)
     setError(failed ? explain(failed) : '')
     if (failed) return
+    setTwitch(channel ?? '')
     setNote('Saved.')
     onChange()
   }
@@ -77,6 +83,10 @@ export function ProfileEditor({ me, onChange }: { me: Profile; onChange: () => v
         <TextField label="Display name" name="display-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoComplete="nickname" required />
         <TextField label="Status" name="status" value={status} onChange={(e) => setStatus(e.target.value)} maxLength={60} placeholder="Coding 🔥" autoComplete="off" />
         <TextAreaField label="About you" name="bio" value={bio} onChange={(e) => setBio(e.target.value)} maxLength={300} rows={3} />
+        <div>
+          <TextField label="Twitch name" name="twitch" value={twitch} onChange={(e) => setTwitch(e.target.value)} maxLength={80} autoComplete="off" autoCapitalize="none" spellCheck={false} />
+          <p className="mt-2 text-xs text-fg-muted">Optional. When you go live, everyone here sees a LIVE badge and a link to your stream.</p>
+        </div>
         <HueSlider label="Your colour" value={hue} onChange={setHue} />
         <fieldset>
           <legend className="text-sm font-medium">Banner</legend>

@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react'
 import { MessageCircle, Pencil, X } from 'lucide-react'
 import { buttonClass } from '../lib/button'
 import { Avatar } from './Avatar'
+import { twitchUrl, useStream } from './live'
+import { LiveBadge, StreamPreview } from './LiveParts'
 import { bannerStyle, hueOf, type Banner } from './looks'
 import type { Profile } from './client'
 
@@ -10,6 +12,7 @@ const since = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric
 /** The card itself; also the live preview on the account page. */
 export function ProfileFace({ profile, online }: { profile: Profile; online: boolean }) {
   const hue = hueOf(profile)
+  const stream = useStream(profile.id)
   return (
     <>
       <div aria-hidden="true" className="h-28" style={bannerStyle(hue, (profile.banner as Banner | null | undefined) ?? 'glow')} />
@@ -19,9 +22,12 @@ export function ProfileFace({ profile, online }: { profile: Profile; online: boo
         <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-muted">
           <span className="rounded-full px-2.5 py-0.5 font-medium" style={{ background: `hsl(${hue} 40% 50% / 0.22)`, color: `hsl(${hue} 60% 84%)` }}>{profile.role === 'admin' ? 'Admin' : 'Staff'}</span>
           <span className="flex items-center gap-1.5"><span aria-hidden="true" className={`size-2 rounded-full ${online ? 'bg-[#7fd1a0]' : 'bg-fg-muted/50'}`} />{online ? 'Online' : 'Offline'}</span>
+          <LiveBadge member={profile.id} />
         </p>
         {profile.status && <p className="mt-4 rounded-xl bg-surface px-3.5 py-2.5 text-sm [overflow-wrap:anywhere]">{profile.status}</p>}
         {profile.bio && <p className="mt-4 text-sm leading-relaxed [overflow-wrap:anywhere] whitespace-pre-line">{profile.bio}</p>}
+        {stream && <div className="mt-4"><StreamPreview stream={stream} /><p className="mt-2 line-clamp-2 text-sm [overflow-wrap:anywhere]">{stream.title}</p></div>}
+        {profile.twitch && <p className="mt-3 text-sm"><a href={twitchUrl(profile.twitch)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 text-rose hover:text-fg">twitch.tv/{profile.twitch}<span className="sr-only"> (opens in a new tab)</span></a></p>}
         <p className="mt-4 text-xs text-fg-muted">Joined {since.format(new Date(profile.created_at))}</p>
       </div>
     </>

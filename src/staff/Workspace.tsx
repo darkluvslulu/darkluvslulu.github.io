@@ -19,6 +19,8 @@ import { ChannelLook } from './ChannelLook'
 import { channelTint, ProfileCardContext } from './looks'
 import { ProfileCard } from './ProfileCard'
 import { Welcome } from './Welcome'
+import { LiveContext, useLive } from './live'
+import { LiveBadge } from './LiveParts'
 import { useOnline } from './useOnline'
 import { useTasks } from './useTasks'
 import { useCalls } from './useCalls'
@@ -86,6 +88,10 @@ export function Workspace({ me }: { me: Profile }) {
     if (p.data) setProfiles(p.data)
   }, [])
   const nameOf = (id: string | null) => profiles.find((p) => p.id === id)?.display_name ?? 'Someone'
+  const { streams, problem: twitchProblem } = useLive(me.id, profiles, (s) => {
+    play('join')
+    popup(`${nameOf(s.member)} is live on Twitch`, s.title || s.game, `live-${s.member}`, () => go({ kind: 'home' }), false)
+  })
   const openDm = async (member: string) => {
     const known = channels?.find((c) => dmPartner(c, me.id) === member)
     if (known) return go({ kind: 'channel', id: known.id })
@@ -158,6 +164,7 @@ export function Workspace({ me }: { me: Profile }) {
         <button type="button" aria-current={channel?.id === c.id ? 'page' : undefined} onClick={() => go({ kind: 'channel', id: c.id })} className={navClass(channel?.id === c.id)} style={channel?.id === c.id ? channelTint(c.hue, 0.24) : undefined}>
           {c.dm_a ? <Avatar profile={other} online={!!other && online.has(other.id)} className="size-6 text-xs" /> : c.emoji ? <span aria-hidden="true" className="w-4 shrink-0 text-center text-base leading-none">{c.emoji}</span> : <Hash aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.5} />}
           <span className={`truncate ${mark ? 'text-fg' : ''}`}>{c.dm_a ? labelOf(c) : c.name}</span>
+          {other && <LiveBadge member={other.id} />}
           {calls.has(c.id) && <span className="flex shrink-0 items-center gap-1 text-xs text-rose"><Phone aria-hidden="true" className="size-3.5" strokeWidth={1.75} />{calls.get(c.id)?.length}<span className="sr-only"> in a call</span></span>}
           {mark === 'mention' && <span className="ml-auto grid size-5 shrink-0 place-items-center rounded-full bg-rose text-xs font-medium text-bg"><span aria-hidden="true">@</span><span className="sr-only">New messages for you</span></span>}
           {mark === 'new' && <span className="ml-auto size-2 shrink-0 rounded-full bg-rose"><span className="sr-only">New messages</span></span>}
@@ -168,6 +175,7 @@ export function Workspace({ me }: { me: Profile }) {
   const waiting = isAdmin ? profiles.filter((p) => !p.active).length : 0
 
   return (
+    <LiveContext value={streams}>
     <ProfileCardContext value={setCardId}>
     <Welcome name={self.display_name} />
     {card && <ProfileCard key={card.id} profile={card} me={me.id} online={online.has(card.id)} onClose={() => setCardId(undefined)} onMessage={() => void openDm(card.id)} onEdit={() => go({ kind: 'account' })} />}
@@ -186,6 +194,22 @@ export function Workspace({ me }: { me: Profile }) {
           <button type="button" onClick={() => go({ kind: 'search' })} className={navClass(open.kind === 'search')}><Search aria-hidden="true" className="size-4" strokeWidth={1.5} /> Search</button>
         </div>
         <nav aria-label="Channels" className="mt-5 flex-1 overflow-y-auto">
+          {streams.size > 0 && (
+            <>
+              <p className="eyebrow mb-3 px-3">Live now</p>
+              <ul className="mb-6 space-y-1">
+                {[...streams.values()].map((s) => (
+                  <li key={s.member}>
+                    <button type="button" onClick={() => setCardId(s.member)} className={navClass(false)}>
+                      <Avatar profile={people.get(s.member)} className="size-6 text-xs" />
+                      <span className="min-w-0 flex-1"><span className="block truncate text-fg">{nameOf(s.member)}</span>{s.game && <span className="block truncate text-xs">{s.game}</span>}</span>
+                      <LiveBadge member={s.member} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           <p className="eyebrow mb-3 px-3">Channels</p>
           <ul className="space-y-1">
             {channels?.filter((c) => !c.dm_a).map(channelButton)}
@@ -269,7 +293,7 @@ export function Workspace({ me }: { me: Profile }) {
         {channel && <ChannelView key={channel.id} channel={channel} label={labelOf(channel)} me={self} profiles={profiles} target={open.kind === 'channel' ? open.target : undefined} />}
         {open.kind === 'home' && (
           <HomePanel
-            me={self} profiles={profiles} online={online} store={store}
+            me={self} profiles={profiles} online={online} store={store} streams={streams} twitchProblem={twitchProblem}
             calls={(channels ?? []).flatMap((c) => { const members = calls.get(c.id); return members ? [{ id: c.id, label: labelOf(c), members, joined: callId === c.id }] : [] })}
             onJoin={(id) => { go({ kind: 'channel', id }); joinCall(id) }} onTasks={() => go({ kind: 'tasks' })}
           />
@@ -283,6 +307,7 @@ export function Workspace({ me }: { me: Profile }) {
       </main>
     </div>
     </ProfileCardContext>
+    </LiveContext>
   )
 }
 

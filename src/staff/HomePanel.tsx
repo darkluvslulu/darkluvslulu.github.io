@@ -6,6 +6,8 @@ import { MessageBody } from './MessageBody'
 import { explain, supabase, type Announcement, type Profile } from './client'
 import { dueText, greeting } from './text'
 import { useProfileCard } from './looks'
+import type { Stream } from './live'
+import { LiveBadge, StreamCard } from './LiveParts'
 import type { Tasks } from './useTasks'
 
 interface Props {
@@ -13,6 +15,9 @@ interface Props {
   profiles: Profile[]
   online: ReadonlySet<string>
   calls: { id: string; label: string; members: string[]; joined: boolean }[]
+  streams: ReadonlyMap<string, Stream>
+  /** Why the Twitch check can't run, as an HTTP status. */
+  twitchProblem: number | undefined
   store: Tasks
   onJoin: (channelId: string) => void
   onTasks: () => void
@@ -20,7 +25,7 @@ interface Props {
 
 const when = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
 
-export function HomePanel({ me, profiles, online, calls, store, onJoin, onTasks }: Props) {
+export function HomePanel({ me, profiles, online, calls, streams, twitchProblem, store, onJoin, onTasks }: Props) {
   const showProfile = useProfileCard()
   const people = new Map(profiles.map((p) => [p.id, p]))
   const here = profiles.filter((p) => p.active && online.has(p.id) && p.id !== me.id)
@@ -40,6 +45,13 @@ export function HomePanel({ me, profiles, online, calls, store, onJoin, onTasks 
               {c.joined ? <span className="text-sm text-fg-muted">You’re in it</span> : <button type="button" onClick={() => onJoin(c.id)} className={buttonClass()}>Join</button>}
             </div>
           ))}
+          {[...streams.values()].map((s) => {
+            const profile = people.get(s.member)
+            return profile && <StreamCard key={s.id + s.member} stream={s} profile={profile} wide={streams.size === 1} />
+          })}
+          {twitchProblem && me.role === 'admin' && (
+            <p className="text-sm text-fg-muted md:col-span-2">LIVE badges aren’t running yet: {twitchProblem === 503 ? 'the Twitch client ID or secret in Supabase is missing or was refused.' : 'the super-api function in Supabase needs its latest code.'} Only admins see this.</p>
+          )}
           <Announcements me={me} people={people} />
           <Card title="Your tasks" extra={<button type="button" onClick={onTasks} className="min-h-11 text-sm text-rose hover:text-fg">Open board</button>}>
             {todo.length === 0 && <p className="text-sm text-fg-muted">{store.error || (store.tasks ? 'Nothing assigned to you right now.' : 'Loading…')}</p>}
@@ -63,7 +75,7 @@ export function HomePanel({ me, profiles, online, calls, store, onJoin, onTasks 
               {here.map((p) => (
                 <li key={p.id}>
                   <button type="button" onClick={() => showProfile(p.id)} className="-mx-2 flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-left text-sm hover:bg-surface">
-                    <Avatar profile={p} online className="size-8 text-xs" /><span className="min-w-0 flex-1 truncate">{p.display_name}</span><span className="max-w-[50%] truncate text-xs text-fg-muted">{p.status}</span>
+                    <Avatar profile={p} online className="size-8 text-xs" /><span className="min-w-0 flex-1 truncate">{p.display_name}</span><LiveBadge member={p.id} /><span className="max-w-[50%] truncate text-xs text-fg-muted">{p.status}</span>
                   </button>
                 </li>
               ))}

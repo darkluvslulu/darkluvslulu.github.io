@@ -29,7 +29,7 @@ const esc = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g
 const csp =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https:; base-uri 'self'; object-src 'none'"
 // The staff portal may talk to its own backend (HTTPS and live updates) and the call servers, and nothing else.
-const staffCsp = `${csp}; media-src blob: ${backend.url}`.replace("img-src 'self' data:", `img-src 'self' data: blob: ${backend.url}`).replace("connect-src 'self' https:", `connect-src 'self' ${backend.url} ${backend.url.replace('https:', 'wss:')} https://*.livekit.cloud wss://*.livekit.cloud`)
+const staffCsp = `${csp}; media-src blob: ${backend.url}`.replace("img-src 'self' data:", `img-src 'self' data: blob: ${backend.url} https://static-cdn.jtvnw.net`).replace("connect-src 'self' https:", `connect-src 'self' ${backend.url} ${backend.url.replace('https:', 'wss:')} https://*.livekit.cloud wss://*.livekit.cloud`)
 const urlFor = (path) => (path === '/' ? `${siteUrl}/` : `${siteUrl}${path}/`)
 const appUrl = (path) => (path === '/' ? basePath : `${basePath}${path.slice(1)}`)
 

@@ -31,12 +31,14 @@ alter table public.profiles add constraint profiles_avatar_check check (
 alter table public.profiles
   add column if not exists hue smallint,
   add column if not exists banner text,
+  add column if not exists twitch text,
   add column if not exists status text not null default '',
   add column if not exists bio text not null default '';
 alter table public.profiles drop constraint if exists profiles_look_check;
 alter table public.profiles add constraint profiles_look_check check (
   (hue is null or hue between 0 and 359)
   and (banner is null or banner in ('glow', 'aurora', 'dusk', 'petals'))
+  and (twitch is null or twitch ~ '^[a-z0-9_]{2,25}$')
   and char_length(status) <= 60 and char_length(bio) <= 300
 );
 
@@ -303,7 +305,7 @@ grant insert (message_id, emoji), delete on public.reactions to authenticated;
 grant insert (title, details, project, status, assignee_id, due_on), update (title, details, project, status, assignee_id, due_on), delete
   on public.tasks to authenticated;
 grant insert (body), delete on public.announcements to authenticated;
-grant update (display_name, avatar_path, hue, banner, status, bio) on public.profiles to authenticated;
+grant update (display_name, avatar_path, hue, banner, status, bio, twitch) on public.profiles to authenticated;
 grant insert (name, description, emoji, hue), update (name, description, emoji, hue), delete on public.channels to authenticated;
 grant insert (channel_id, body, media_path, media_type, media_width, media_height, reply_to), update (body), delete on public.messages to authenticated;
 
