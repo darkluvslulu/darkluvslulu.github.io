@@ -30,10 +30,34 @@ create table if not exists public.messages (
   id         bigint generated always as identity primary key,
   channel_id uuid not null references public.channels (id) on delete cascade,
   author_id  uuid default auth.uid() references public.profiles (id) on delete set null,
-  body       text not null check (btrim(body) <> '' and char_length(body) <= 4000),
+  body       text not null default '',
   created_at timestamptz not null default now(),
   edited_at  timestamptz
 );
+-- A message can carry one picture or video, stored in the private bucket set up below.
+alter table public.messages
+  add column if not exists media_path   text unique,
+  add column if not exists media_type   text,
+  add column if not exists media_width  integer,
+  add column if not exists media_height integer;
+alter table public.messages alter column body set default '';
+alter table public.messages
+  drop constraint if exists messages_body_check,
+  drop constraint if exists messages_content_check,
+  drop constraint if exists messages_media_check;
+alter table public.messages
+  add constraint messages_content_check
+    check (char_length(body) <= 4000 and (btrim(body) <> '' or media_path is not null)),
+  add constraint messages_media_check check (
+    num_nulls(media_path, media_type, media_width, media_height) = 4
+    or (
+      num_nulls(media_path, media_type, media_width, media_height) = 0
+      and media_path ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}\.[a-z0-9]{3,4}$'
+      and media_type in ('image/jpeg', 'image/png', 'image/gif', 'image/webp', 'video/mp4', 'video/webm', 'video/quicktime')
+      and media_width between 1 and 20000
+      and media_height between 1 and 20000
+    )
+  );
 create index if not exists messages_channel_idx on public.messages (channel_id, id desc);
 create index if not exists messages_author_idx on public.messages (author_id);
 
@@ -136,7 +160,7 @@ revoke all on public.profiles, public.channels, public.messages from public, ano
 grant select on public.profiles, public.channels, public.messages to authenticated;
 grant update (display_name) on public.profiles to authenticated;
 grant insert (name, description), update (name, description), delete on public.channels to authenticated;
-grant insert (channel_id, body), update (body), delete on public.messages to authenticated;
+grant insert (channel_id, body, media_path, media_type, media_width, media_height), update (body), delete on public.messages to authenticated;
 
 drop policy if exists "read profiles" on public.profiles;
 create policy "read profiles" on public.profiles for select to authenticated
@@ -170,7 +194,11 @@ create policy "read messages" on public.messages for select to authenticated
 
 drop policy if exists "post as self" on public.messages;
 create policy "post as self" on public.messages for insert to authenticated
-  with check (author_id = (select auth.uid()) and (select private.is_active()));
+  with check (
+    author_id = (select auth.uid()) and (select private.is_active())
+    -- Only files from your own folder can be attached.
+    and (media_path is null or split_part(media_path, '/', 1) = (select auth.uid())::text)
+  );
 
 drop policy if exists "edit own messages" on public.messages;
 create policy "edit own messages" on public.messages for update to authenticated
@@ -180,6 +208,30 @@ create policy "edit own messages" on public.messages for update to authenticated
 drop policy if exists "delete own or as admin" on public.messages;
 create policy "delete own or as admin" on public.messages for delete to authenticated
   using ((author_id = (select auth.uid()) and (select private.is_active())) or (select private.is_admin()));
+
+-- ---------- Pictures and videos ----------------------------------------------
+
+-- Private: files open only through short-lived links that members can request.
+-- Real pictures and videos only; SVG is left out because it can contain scripts.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('chat-media', 'chat-media', false, 52428800,
+        array['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'video/mp4', 'video/webm', 'video/quicktime'])
+on conflict (id) do update
+  set public = excluded.public, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "staff view chat media" on storage.objects;
+create policy "staff view chat media" on storage.objects for select to authenticated
+  using (bucket_id = 'chat-media' and (select private.is_active()));
+
+drop policy if exists "staff upload to own folder" on storage.objects;
+create policy "staff upload to own folder" on storage.objects for insert to authenticated
+  with check (bucket_id = 'chat-media' and split_part(name, '/', 1) = (select auth.uid())::text and (select private.is_active()));
+
+drop policy if exists "staff delete own media, admins any" on storage.objects;
+create policy "staff delete own media, admins any" on storage.objects for delete to authenticated
+  using (bucket_id = 'chat-media' and (
+    (split_part(name, '/', 1) = (select auth.uid())::text and (select private.is_active())) or (select private.is_admin())
+  ));
 
 -- ---------- Live updates ----------------------------------------------------
 

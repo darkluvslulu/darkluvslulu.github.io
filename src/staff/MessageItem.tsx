@@ -1,4 +1,6 @@
 import { useState, type KeyboardEvent } from 'react'
+import { Attachment } from './Attachment'
+import { removeFiles } from './media'
 import { explain, supabase, type Message } from './client'
 
 interface Props {
@@ -32,7 +34,7 @@ export function MessageItem({ message, previous, author, mine, isAdmin, onEdited
 
   const save = async () => {
     const body = draft?.trim()
-    if (!body || busy) return
+    if (body === undefined || (!body && !message.media_path) || busy) return
     if (body === message.body) return setDraft(undefined)
     setBusy(true)
     const { data, error } = await supabase.from('messages').update({ body }).eq('id', message.id).select().single()
@@ -45,8 +47,9 @@ export function MessageItem({ message, previous, author, mine, isAdmin, onEdited
   const remove = async () => {
     if (!window.confirm('Delete this message? This cannot be undone.')) return
     const { error } = await supabase.from('messages').delete().eq('id', message.id)
-    if (error) onError(explain(error))
-    else onDeleted()
+    if (error) return onError(explain(error))
+    onDeleted()
+    if (message.media_path) await removeFiles([message.media_path])
   }
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') setDraft(undefined)
@@ -66,7 +69,10 @@ export function MessageItem({ message, previous, author, mine, isAdmin, onEdited
             <time dateTime={message.created_at} className="text-xs text-fg-muted">{time.format(at)}</time>
           </p>
         )}
-        {draft === undefined ? (
+        {message.media_path && message.media_type && message.media_width && message.media_height && (
+          <Attachment path={message.media_path} type={message.media_type} width={message.media_width} height={message.media_height} author={author} />
+        )}
+        {draft === undefined ? (message.body || message.edited_at) && (
           <p className="text-[0.9375rem] leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap">
             <Body text={message.body} />
             {message.edited_at && <span className="ml-2 text-xs text-fg-muted">(edited)</span>}
@@ -75,7 +81,7 @@ export function MessageItem({ message, previous, author, mine, isAdmin, onEdited
           <div className="py-1">
             <textarea aria-label="Edit message" autoFocus value={draft} maxLength={4000} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKeyDown} className="field-sizing-content block max-h-60 w-full resize-none rounded-lg border border-line bg-bg p-3 text-base focus:border-rose focus-visible:outline-none" />
             <div className="mt-1 flex gap-4">
-              <button type="button" disabled={busy || !draft.trim()} onClick={() => void save()} className={`${action} text-rose disabled:opacity-50`}>Save</button>
+              <button type="button" disabled={busy || (!draft.trim() && !message.media_path)} onClick={() => void save()} className={`${action} text-rose disabled:opacity-50`}>Save</button>
               <button type="button" onClick={() => setDraft(undefined)} className={action}>Cancel</button>
             </div>
           </div>

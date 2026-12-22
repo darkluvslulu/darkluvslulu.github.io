@@ -4,6 +4,7 @@ import { TextField } from '../components/ui/Field'
 import { Wordmark } from '../components/ui/Wordmark'
 import { buttonClass } from '../lib/button'
 import { explain, supabase, type Channel, type Profile } from './client'
+import { removeFiles } from './media'
 import { AccountPanel, MembersPanel } from './Panels'
 import { ChannelView } from './ChannelView'
 
@@ -140,10 +141,19 @@ export function Workspace({ me }: { me: Profile }) {
 
 function DeleteChannel({ channel, onDone, onError }: { channel: Channel; onDone: () => void; onError: (e: string) => void }) {
   const remove = async () => {
-    if (!window.confirm(`Delete #${channel.name} and every message in it? This cannot be undone.`)) return
+    if (!window.confirm(`Delete #${channel.name} and every message, picture and video in it? This cannot be undone.`)) return
+    // Note the channel's files first; deleting the channel deletes its messages.
+    const files: string[] = []
+    for (let from = 0, more = true; more; from += 1000) {
+      const { data, error } = await supabase.from('messages').select('media_path').eq('channel_id', channel.id).not('media_path', 'is', null).order('id').range(from, from + 999)
+      if (error) return onError(explain(error))
+      files.push(...data.flatMap((m) => m.media_path ?? []))
+      more = data.length === 1000
+    }
     const { error } = await supabase.from('channels').delete().eq('id', channel.id)
-    if (error) onError(explain(error))
-    else onDone()
+    if (error) return onError(explain(error))
+    onDone()
+    await removeFiles(files)
   }
   return <button type="button" onClick={() => void remove()} className="ml-auto min-h-11 shrink-0 text-xs text-fg-muted hover:text-fg">Delete channel</button>
 }

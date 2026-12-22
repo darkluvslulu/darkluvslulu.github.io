@@ -17,6 +17,10 @@ export type Message = {
   body: string
   created_at: string
   edited_at: string | null
+  media_path?: string | null
+  media_type?: string | null
+  media_width?: number | null
+  media_height?: number | null
 }
 
 type Table<Row, Insert, Update> = { Row: Row; Insert: Insert; Update: Update; Relationships: [] }
@@ -25,7 +29,7 @@ type Database = {
     Tables: {
       profiles: Table<Profile, Record<string, never>, { display_name: string }>
       channels: Table<Channel, { name: string; description: string }, { name?: string; description?: string }>
-      messages: Table<Message, { channel_id: string; body: string }, { body: string }>
+      messages: Table<Message, Pick<Message, 'channel_id' | 'body' | 'media_path' | 'media_type' | 'media_width' | 'media_height'>, { body: string }>
     }
     Views: Record<string, never>
     Functions: {
