@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { DisconnectReason, Room, RoomEvent, Track, type Participant, type RemoteTrack, type Track as MediaTrack } from 'livekit-client'
+import { ConnectionError, ConnectionErrorReason, DisconnectReason, Room, RoomEvent, Track, type Participant, type RemoteTrack, type Track as MediaTrack } from 'livekit-client'
 import { Maximize, Mic, MicOff, MonitorUp, PhoneOff, Video, VideoOff } from 'lucide-react'
 import { supabase, type Channel, type Profile } from './client'
 import { Avatar } from './Avatar'
@@ -31,6 +31,18 @@ async function pass(channelId: string): Promise<{ url: string; token: string } |
   return 'Couldn’t start the call. Check your connection and try again.'
 }
 
+/** Says which side to look at when joining fails. LiveKit's own wording is kept, as it names the exact fault. */
+function whyNot(error: unknown): string {
+  const detail = error instanceof Error ? ` (${error.message.slice(0, 160)})` : ''
+  if (error instanceof ConnectionError && error.reason === ConnectionErrorReason.NotAllowed) {
+    return `The call server refused the site’s LiveKit keys. An admin needs to check them.${detail}`
+  }
+  if (error instanceof ConnectionError && error.reason === ConnectionErrorReason.ServerUnreachable) {
+    return `Couldn’t reach the call server. Check your connection, and that a VPN or ad blocker isn’t blocking it.${detail}`
+  }
+  return `Couldn’t connect to the call.${detail}`
+}
+
 export default function Call({ channel, profiles, onConnected, onEnd }: Props) {
   const [room, setRoom] = useState<Room>()
   const [, redraw] = useState(0)
@@ -40,6 +52,7 @@ export default function Call({ channel, profiles, onConnected, onEnd }: Props) {
 
   useEffect(() => {
     let live = true
+    let joined = false
     const next = new Room({ adaptiveStream: true, dynacast: true })
     const end = (message: string) => {
       if (!live) return
@@ -48,9 +61,10 @@ export default function Call({ channel, profiles, onConnected, onEnd }: Props) {
     }
     for (const event of CHANGES) next.on(event, () => redraw((n) => n + 1))
     next.on(RoomEvent.Disconnected, (reason) => {
+      if (!joined) return // the failed connect below reports the real cause
       if (reason === DisconnectReason.CLIENT_INITIATED) end('')
       else if (reason === DisconnectReason.DUPLICATE_IDENTITY) end('You joined this call in another window.')
-      else end('The call was disconnected.')
+      else end(`The call was disconnected.${reason === undefined ? '' : ` (${DisconnectReason[reason]})`}`)
     })
     const join = async () => {
       const got = await pass(channel.id)
@@ -58,9 +72,10 @@ export default function Call({ channel, profiles, onConnected, onEnd }: Props) {
       if (typeof got === 'string') return end(got)
       try {
         await next.connect(got.url, got.token)
-      } catch {
-        return end('Couldn’t connect to the call. Check your connection and try again.')
+      } catch (e) {
+        return end(whyNot(e))
       }
+      joined = true
       if (!live) return void next.disconnect()
       setRoom(next)
       handlers.current.onConnected()
