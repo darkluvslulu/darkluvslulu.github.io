@@ -35,6 +35,7 @@ export const routeMeta: RouteMeta[] = [
     description: `${v.summary} ${v.status}.`,
   })),
   { path: '/community', title: `Community — ${brand}`, description: 'SORA, the ROZE Group community. Membership isn’t given. It’s earned.' },
+  { path: '/apply', title: `Apply to SORA — ${brand}`, description: 'Apply to join SORA, the private community of ROZE Group. Answer a few questions and the team votes.' },
   {
     path: '/contact',
     title: `Contact — ${brand}`,

@@ -13,7 +13,7 @@ export function useCeremony(enabled: boolean, me: string, onNew: (applicant: str
   const load = useCallback(async () => {
     const [r, a, v] = await Promise.all([
       supabase.from('ceremony').select('questions, votes_needed').maybeSingle(),
-      supabase.from('applications').select('*').order('created_at'),
+      supabase.from('applications').select('user_id, answers, status, yes, created_at, discord, invited_at').order('created_at'),
       supabase.from('application_votes').select('*'),
     ])
     if (!r.data || !a.data || !v.data) return
@@ -48,8 +48,11 @@ export function useCeremony(enabled: boolean, me: string, onNew: (applicant: str
   const open = applications.filter((a) => a.status === 'open')
   return {
     rules, applications, votes, open,
+    toInvite: applications.filter((a) => a.status === 'accepted' && !a.invited_at),
     mine: open.filter((a) => !votes.some((v) => v.user_id === a.user_id && v.voter_id === me)).length,
     vote: async (applicant: string, in_favour: boolean | null) => done((await supabase.rpc('vote', { applicant, in_favour })).error),
+    accept: async (applicant: string) => done((await supabase.rpc('accept_application', { applicant })).error),
+    invited: async (applicant: string) => done((await supabase.rpc('mark_invited', { applicant })).error),
     close: async (applicant: string, try_again: boolean) => done((await supabase.rpc('close_application', { applicant, try_again })).error),
     save: async (new_questions: string[], new_votes: number) => done((await supabase.rpc('set_ceremony', { new_questions, new_votes })).error),
   }

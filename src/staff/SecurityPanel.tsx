@@ -73,9 +73,11 @@ function words({ action, target, detail }: LogLine): string {
   const more = detail && ` (${detail})`
   switch (action) {
     case 'access-given': return `gave ${target} access as ${detail}`
-    case 'voted-in': return `cast the vote that let ${target} in (${detail})`
+    case 'voted-in': return `cast the vote that accepted ${target} into SORA (${detail})`
+    case 'accepted': return `accepted ${target} into SORA`
+    case 'invited': return `sent ${target} a SORA invite`
     case 'turned-down': return `turned ${target} down`
-    case 'try-again': return `let ${target} try the ceremony again`
+    case 'try-again': return `let ${target} apply again`
     case 'ceremony': return `changed the ceremony: ${detail}`
     case 'access-removed': return `removed ${target}’s access`
     case 'role': return `changed ${target}’s access: ${detail}`

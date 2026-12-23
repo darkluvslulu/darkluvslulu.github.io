@@ -114,7 +114,7 @@ export function Workspace({ me }: { me: Profile }) {
   const nameOf = (id: string | null) => profiles.find((p) => p.id === id)?.display_name ?? 'Someone'
   const ceremony = useCeremony(me.role !== 'member', me.id, (id) => {
     play('join')
-    popup('Someone wants to join ROZE', `${nameOf(id)} answered your questions. Click to read and vote.`, `apply-${id}`, () => go({ kind: 'ceremony' }), false)
+    popup('Someone wants to join SORA', `${nameOf(id)} answered your questions. Click to read and vote.`, `apply-${id}`, () => go({ kind: 'ceremony' }), false)
   })
   const { streams, problem: twitchProblem } = useLive(me.id, profiles, (s) => {
     play('join')
@@ -237,7 +237,7 @@ export function Workspace({ me }: { me: Profile }) {
     <div className="flex h-dvh overflow-hidden">
       <Sidebar
         me={self} view={open} channels={channels} people={people} online={online} calls={calls} counts={unread.counts} waiting={unread.waiting} streams={streams}
-        votes={ceremony.mine} pending={isAdmin && !ceremony.rules ? profiles.filter((p) => !p.active).length : 0} reports={reports.open}
+        votes={ceremony.mine + (isAdmin ? ceremony.toInvite.length : 0)} pending={isAdmin ? profiles.filter((p) => !p.active && !ceremony.applications.some((a) => a.user_id === p.id)).length : 0} reports={reports.open}
         call={callChannel && { channel: callChannel, label: isVoice(callChannel) ? callChannel.name : labelOf(callChannel), connected: inCall }}
         shown={menu} onClose={() => setMenu(false)} onGo={go} onJoin={join} onLeave={() => leaveCall()} onProfile={setCardId}
       />
@@ -310,7 +310,7 @@ export function Workspace({ me }: { me: Profile }) {
         {open.kind === 'events' && <EventsPanel store={events} me={self} people={people} />}
         {open.kind === 'search' && <SearchPanel me={me} channels={channels ?? []} profiles={profiles} onOpen={(m) => go({ kind: 'channel', id: m.channel_id, target: { id: m.id } })} />}
         {open.kind === 'members' && <DirectoryPanel me={self} profiles={profiles} online={online} onMessage={(id) => void openDm(id)} onChange={() => void refresh()} />}
-        {open.kind === 'ceremony' && me.role !== 'member' && <CeremonyPanel store={ceremony} me={self} profiles={profiles} onChange={() => void refresh()} />}
+        {open.kind === 'ceremony' && me.role !== 'member' && <CeremonyPanel store={ceremony} me={self} profiles={profiles} />}
         {open.kind === 'reports' && isAdmin && <ReportsPanel store={reports} people={people} onProfile={setCardId} />}
         {open.kind === 'security' && isAdmin && <SecurityPanel lockdown={lockdown} people={people} />}
         {open.kind === 'account' && <AccountPanel me={self} twoStep={lockdown.known} onChange={() => void refresh()} />}

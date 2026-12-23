@@ -6,6 +6,7 @@ import { supabase } from './client'
 // Google script is loaded. Only the email address is requested, not the name or photo.
 
 const KEY = 'roze-google-sign-in'
+const APPLY_ERROR = 'roze-apply-error'
 const FAILED = 'Google sign-in didn’t work. Please try again.'
 const redirectUri = () => `${window.location.origin}${import.meta.env.BASE_URL}staff/`
 
@@ -17,11 +18,11 @@ async function sha256(text: string): Promise<string> {
 }
 
 /** Leaves the page for Google's account picker. */
-export async function startGoogleSignIn(): Promise<void> {
+export async function startGoogleSignIn(from: 'staff' | 'apply' = 'staff'): Promise<void> {
   // `state` proves the reply belongs to this tab; `nonce` ties the token to this attempt.
   const state = random()
   const nonce = random()
-  sessionStorage.setItem(KEY, JSON.stringify({ state, nonce }))
+  sessionStorage.setItem(KEY, JSON.stringify({ state, nonce, from }))
   const url = new URL('https://accounts.google.com/o/oauth2/v2/auth')
   url.search = new URLSearchParams({
     client_id: backend.googleClientId,
@@ -35,11 +36,29 @@ export async function startGoogleSignIn(): Promise<void> {
   window.location.assign(url)
 }
 
+/** Why a sign-in from the Apply page failed, once. */
+export function takeApplyError(): string {
+  const message = sessionStorage.getItem(APPLY_ERROR) ?? ''
+  sessionStorage.removeItem(APPLY_ERROR)
+  return message
+}
+
 /** Finishes a sign-in after Google returns. Resolves to an error message, or '' on success. */
 async function finish(reply: URLSearchParams): Promise<string> {
   const saved = sessionStorage.getItem(KEY)
   sessionStorage.removeItem(KEY)
-  const attempt = saved ? (JSON.parse(saved) as { state: string; nonce: string }) : null
+  const attempt = saved ? (JSON.parse(saved) as Attempt) : null
+  const message = await signIn(reply, attempt).catch(() => FAILED)
+  if (attempt?.from !== 'apply') return message
+  // Google only knows the staff address, so applicants pass through it on their way back.
+  if (message) sessionStorage.setItem(APPLY_ERROR, message)
+  window.location.replace(`${import.meta.env.BASE_URL}apply/`)
+  return new Promise(() => undefined)
+}
+
+interface Attempt { state: string; nonce: string; from?: 'staff' | 'apply' }
+
+async function signIn(reply: URLSearchParams, attempt: Attempt | null): Promise<string> {
   if (!attempt || reply.get('state') !== attempt.state) return FAILED
   const token = reply.get('id_token')
   if (!token) return reply.get('error') === 'access_denied' ? 'Google sign-in was cancelled.' : FAILED

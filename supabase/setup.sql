@@ -931,11 +931,7 @@ begin
     return null;
   end if;
   if new.active is distinct from old.active then
-    if new.active and coalesce(current_setting('roze.voted_in', true), '') <> '' then
-      perform private.note('voted-in', new.display_name, current_setting('roze.voted_in', true));
-    else
-      perform private.note(case when new.active then 'access-given' else 'access-removed' end, new.display_name, new.role);
-    end if;
+    perform private.note(case when new.active then 'access-given' else 'access-removed' end, new.display_name, new.role);
   end if;
   if new.role is distinct from old.role then perform private.note('role', new.display_name, old.role || ' → ' || new.role); end if;
   if new.muted_until is distinct from old.muted_until then
@@ -1042,7 +1038,8 @@ grant execute on function public.my_access(), public.set_lockdown(boolean) to au
 
 -- ---------- The ceremony: questions, votes, and a way in ---------------------
 
--- What new people are asked, and how many yes votes let someone in. One row, changed through set_ceremony.
+-- For joining SORA on Discord. Being accepted gives NO access to the portal: that is only ever given by an admin.
+-- What people are asked, and how many yes votes let someone in. One row, changed through set_ceremony.
 create table if not exists public.ceremony (
   only_one     boolean primary key default true check (only_one),
   questions    text[] not null,
@@ -1064,6 +1061,8 @@ create table if not exists public.applications (
   yes        integer not null default 0,
   created_at timestamptz not null default now()
 );
+-- Where to send the invite, and when an admin did.
+alter table public.applications add column if not exists discord text not null default '', add column if not exists invited_at timestamptz;
 create table if not exists public.application_votes (
   user_id    uuid not null references public.applications (user_id) on delete cascade,
   voter_id   uuid not null references public.profiles (id) on delete cascade,
@@ -1072,7 +1071,7 @@ create table if not exists public.application_votes (
   primary key (user_id, voter_id)
 );
 
--- Someone who had access and lost it can't be voted back in: only an admin opens that door again.
+-- Someone who had access to the portal and lost it can't be voted into SORA: only an admin opens that door again.
 create or replace function private.on_access_changed() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -1080,7 +1079,7 @@ begin
     update public.applications set status = 'accepted' where user_id = new.id;
   else
     insert into public.applications (user_id, status) values (new.id, 'declined')
-    on conflict (user_id) do update set status = 'declined';
+    on conflict (user_id) do update set status = 'declined', answers = '[]', invited_at = null;
   end if;
   return null;
 end
@@ -1094,7 +1093,8 @@ select p.id, 'declined' from public.profiles p
 where not p.active and (exists (select 1 from public.channel_reads r where r.user_id = p.id) or exists (select 1 from public.messages m where m.author_id = p.id))
 on conflict (user_id) do nothing;
 
-create or replace function public.apply_to_join(answers text[]) returns void
+drop function if exists public.apply_to_join(text[]);
+create or replace function public.apply_to_join(answers text[], discord_name text) returns void
 language plpgsql security definer set search_path = '' as $$
 declare asked text[]; said jsonb;
 begin
@@ -1103,6 +1103,7 @@ begin
     select 1 from public.profiles where id = auth.uid() and not active and display_name !~ '^member-[0-9a-f]{8}$') then
     raise exception 'Not allowed' using errcode = '42501';
   end if;
+  if discord_name is null or discord_name !~ '^[a-z0-9_.]{2,32}$' then raise exception 'Not a Discord username' using errcode = '22023'; end if;
   select questions into asked from public.ceremony;
   if array_ndims(answers) is distinct from 1 or array_length(answers, 1) <> array_length(asked, 1)
      or exists (select 1 from unnest(answers) a where a is null or btrim(a) = '' or char_length(a) > 1000) then
@@ -1110,13 +1111,13 @@ begin
   end if;
   select jsonb_agg(jsonb_build_object('question', q, 'answer', btrim(a)) order by n) into said
   from unnest(asked, answers) with ordinality t (q, a, n);
-  insert into public.applications as x (user_id, answers) values (auth.uid(), said)
-  on conflict (user_id) do update set answers = excluded.answers, status = 'open', yes = 0, created_at = now() where x.status = 'answering';
+  insert into public.applications as x (user_id, answers, discord) values (auth.uid(), said, discord_name)
+  on conflict (user_id) do update set answers = excluded.answers, discord = excluded.discord, status = 'open', yes = 0, created_at = now() where x.status = 'answering';
   if not found then raise exception 'Already sent' using errcode = '42501'; end if;
 end
 $$;
 
--- True or false votes, null takes it back. Enough yes votes, and more yes than no, lets the person in as a member.
+-- True or false votes, null takes it back. Enough yes votes, and more yes than no, accepts the person into SORA.
 create or replace function public.vote(applicant uuid, in_favour boolean) returns void
 language plpgsql security definer set search_path = '' as $$
 declare yeses integer; noes integer; needed integer;
@@ -1139,9 +1140,8 @@ begin
   update public.applications set yes = yeses where user_id = applicant;
   select votes_needed into needed from public.ceremony;
   if yeses >= needed and yeses > noes then
-    perform set_config('roze.voted_in', yeses || ' yes, ' || noes || ' no', true);
-    update public.profiles set active = true, role = 'member' where id = applicant and not active;
-    perform set_config('roze.voted_in', '', true);
+    update public.applications set status = 'accepted' where user_id = applicant;
+    perform private.note('voted-in', (select display_name from public.profiles where id = applicant), yeses || ' yes, ' || noes || ' no');
   end if;
 end
 $$;
@@ -1154,12 +1154,33 @@ begin
   if exists (select 1 from public.profiles where id = applicant and active) then raise exception 'Already in' using errcode = '42501'; end if;
   if try_again then
     delete from public.application_votes v using public.applications a where a.user_id = applicant and v.user_id = applicant and a.status = 'declined';
-    update public.applications set status = 'answering', yes = 0 where user_id = applicant and status = 'declined';
+    update public.applications set status = 'answering', yes = 0, invited_at = null where user_id = applicant and status = 'declined';
   else
-    update public.applications set status = 'declined' where user_id = applicant and status <> 'declined';
+    update public.applications set status = 'declined', invited_at = null where user_id = applicant and status <> 'declined';
   end if;
   if not found then raise exception 'Nothing to change' using errcode = 'P0002'; end if;
   perform private.note(case when try_again then 'try-again' else 'turned-down' end, (select display_name from public.profiles where id = applicant));
+end
+$$;
+
+-- Admins accept someone without waiting for votes, and tick off the Discord invites they have sent.
+create or replace function public.accept_application(applicant uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not private.is_admin() then raise exception 'Only admins can do this' using errcode = '42501'; end if;
+  update public.applications set status = 'accepted' where user_id = applicant and status = 'open';
+  if not found then raise exception 'Not open' using errcode = 'P0002'; end if;
+  perform private.note('accepted', (select display_name from public.profiles where id = applicant));
+end
+$$;
+
+create or replace function public.mark_invited(applicant uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not private.is_admin() then raise exception 'Only admins can do this' using errcode = '42501'; end if;
+  update public.applications set invited_at = now() where user_id = applicant and status = 'accepted' and invited_at is null;
+  if not found then raise exception 'Nothing to change' using errcode = 'P0002'; end if;
+  perform private.note('invited', (select display_name from public.profiles where id = applicant));
 end
 $$;
 
@@ -1200,8 +1221,8 @@ drop policy if exists "staff see the votes" on public.application_votes;
 create policy "staff see the votes" on public.application_votes for select to authenticated using ((select private.is_staff()));
 
 revoke all on function private.on_access_changed() from public;
-revoke all on function public.apply_to_join(text[]), public.vote(uuid, boolean), public.close_application(uuid, boolean), public.set_ceremony(text[], integer) from public, anon;
-grant execute on function public.apply_to_join(text[]), public.vote(uuid, boolean), public.close_application(uuid, boolean), public.set_ceremony(text[], integer) to authenticated;
+revoke all on function public.apply_to_join(text[], text), public.accept_application(uuid), public.mark_invited(uuid), public.vote(uuid, boolean), public.close_application(uuid, boolean), public.set_ceremony(text[], integer) from public, anon;
+grant execute on function public.apply_to_join(text[], text), public.accept_application(uuid), public.mark_invited(uuid), public.vote(uuid, boolean), public.close_application(uuid, boolean), public.set_ceremony(text[], integer) to authenticated;
 
 -- ---------- Starter channels (only when there are none) ----------------------
 

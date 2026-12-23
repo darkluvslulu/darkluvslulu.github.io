@@ -2,43 +2,41 @@ import { useState, type FormEvent } from 'react'
 import { TextAreaField, TextField } from '../components/ui/Field'
 import { buttonClass } from '../lib/button'
 import { Avatar } from './Avatar'
-import { explain, isPlaceholderName, supabase, type Application, type CeremonyRules, type Profile } from './client'
+import { type Application, type CeremonyRules, type Profile } from './client'
 import { ago } from './text'
 import type { Ceremony } from './useCeremony'
 import { Dialog, ErrorNote, linkButton, Pane, quietButton } from './ui'
 
-/** Where staff read what new people wrote, and vote them in. */
-export function CeremonyPanel({ store, me, profiles, onChange }: { store: Ceremony; me: Profile; profiles: Profile[]; onChange: () => void }) {
+/** Where staff read what applicants wrote and vote on them. This is about SORA: nobody gets into the portal from here. */
+export function CeremonyPanel({ store, me, profiles }: { store: Ceremony; me: Profile; profiles: Profile[] }) {
   const [editing, setEditing] = useState(false)
   const { rules, applications, open } = store
   if (!rules) return <Pane><p className="text-fg-muted">This needs the latest database script. An admin can run it in Supabase, then refresh.</p></Pane>
   const isAdmin = me.role === 'admin'
   const people = new Map(profiles.map((p) => [p.id, p]))
   const voters = profiles.filter((p) => p.active && p.role !== 'member').length
-  const has = new Map(applications.map((a) => [a.user_id, a.status]))
-  const writing = profiles.filter((p) => !p.active && (!has.has(p.id) || has.get(p.id) === 'answering'))
   const closed = applications.filter((a) => a.status === 'declined' && people.get(a.user_id)?.active === false)
   return (
     <Pane>
       <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-3">
-        <p className="max-w-md text-sm text-fg-muted">New people answer your questions, then staff vote. {rules.votes_needed === 1 ? 'One yes lets' : `${rules.votes_needed} yes votes let`} someone in as a member, as long as there are more yes votes than no.</p>
+        <p className="max-w-md text-sm text-fg-muted">People apply to SORA on the main site, then staff vote. {rules.votes_needed === 1 ? 'One yes gets' : `${rules.votes_needed} yes votes get`} someone accepted, as long as there are more yes votes than no.</p>
         {isAdmin && <button type="button" aria-haspopup="dialog" onClick={() => setEditing(true)} className={buttonClass('secondary')}>Questions and votes</button>}
       </div>
-      {voters < rules.votes_needed && <p className="mt-4 text-sm text-[#e9c46a]">Only {voters} {voters === 1 ? 'person' : 'people'} can vote right now, so nobody can reach {rules.votes_needed}. {isAdmin ? 'Lower the number, make someone staff, or let people in yourself.' : 'An admin can change that.'}</p>}
+      {voters < rules.votes_needed && <p className="mt-4 text-sm text-[#e9c46a]">Only {voters} {voters === 1 ? 'person' : 'people'} can vote right now, so nobody can reach {rules.votes_needed}. {isAdmin ? 'Lower the number, make someone staff, or accept people yourself.' : 'An admin can change that.'}</p>}
       {open.length === 0 && <p className="mt-10 text-fg-muted">Nobody is waiting for a vote.</p>}
       <ul className="mt-8 space-y-6">
-        {open.map((a) => { const p = people.get(a.user_id); return p && <Applicant key={a.user_id} application={a} person={p} store={store} rules={rules} me={me} people={people} onChange={onChange} /> })}
+        {open.map((a) => { const p = people.get(a.user_id); return p && <Applicant key={a.user_id} application={a} person={p} store={store} rules={rules} me={me} people={people} /> })}
       </ul>
-      {writing.length > 0 && <Others title="Still answering" people={writing} />}
+      {store.toInvite.length > 0 && <Invites store={store} people={people} isAdmin={isAdmin} />}
       {isAdmin && closed.length > 0 && <Others title="Turned down or removed" people={closed.flatMap((a) => people.get(a.user_id) ?? [])} action="Let them try again" onAction={(id) => store.close(id, true)} />}
       {editing && <Settings rules={rules} voters={voters} onSave={store.save} onClose={() => setEditing(false)} />}
     </Pane>
   )
 }
 
-interface ApplicantProps { application: Application; person: Profile; store: Ceremony; rules: CeremonyRules; me: Profile; people: ReadonlyMap<string, Profile>; onChange: () => void }
+interface ApplicantProps { application: Application; person: Profile; store: Ceremony; rules: CeremonyRules; me: Profile; people: ReadonlyMap<string, Profile> }
 
-function Applicant({ application: a, person: p, store, rules, me, people, onChange }: ApplicantProps) {
+function Applicant({ application: a, person: p, store, rules, me, people }: ApplicantProps) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const votes = store.votes.filter((v) => v.user_id === a.user_id)
@@ -47,11 +45,6 @@ function Applicant({ application: a, person: p, store, rules, me, people, onChan
     setBusy(true)
     setError(await what())
     setBusy(false)
-    onChange()
-  }
-  const letIn = async () => {
-    const { error: failed } = await supabase.rpc('set_member', { member: p.id, new_role: 'member', new_active: true })
-    return failed ? explain(failed) : ''
   }
   const names = (yes: boolean) => votes.filter((v) => v.in_favour === yes).map((v) => (v.voter_id === me.id ? 'You' : people.get(v.voter_id)?.display_name ?? 'Former member')).join(', ')
   const choice = (yes: boolean, label: string) => (
@@ -61,17 +54,17 @@ function Applicant({ application: a, person: p, store, rules, me, people, onChan
     <li className="rounded-card border border-edge bg-bg-2 p-5 md:p-6">
       <div className="flex items-center gap-4">
         <Avatar profile={p} className="size-11 text-base" />
-        <div className="min-w-0 flex-1"><h2 className="truncate text-lg">{p.display_name}</h2><p className="text-sm text-fg-muted">{ago(a.created_at)}</p></div>
+        <div className="min-w-0 flex-1"><h2 className="truncate text-lg">{p.display_name}</h2><p className="text-sm text-fg-muted">{a.discord} on Discord, {ago(a.created_at)}</p></div>
         <Tally yes={a.yes} needed={rules.votes_needed} />
       </div>
       <dl className="mt-6 space-y-5">
         {a.answers.map((x, i) => <div key={i}><dt className="text-sm text-fg-muted">{x.question}</dt><dd className="mt-1 max-w-prose break-words whitespace-pre-wrap">{x.answer}</dd></div>)}
       </dl>
       <div className="mt-7 flex flex-wrap items-center gap-3">
-        {choice(true, 'Yes, let them in')}
+        {choice(true, 'Yes')}
         {choice(false, 'No')}
         {me.role === 'admin' && <span className="ml-auto flex flex-wrap gap-x-5">
-          <button type="button" disabled={busy} onClick={() => { if (window.confirm(`Let ${p.display_name} in now, without waiting for votes?`)) void run(letIn) }} className={linkButton}>Let in now</button>
+          <button type="button" disabled={busy} onClick={() => { if (window.confirm(`Accept ${p.display_name} into SORA now, without waiting for votes?`)) void run(() => store.accept(a.user_id)) }} className={linkButton}>Accept now</button>
           <button type="button" disabled={busy} onClick={() => { if (window.confirm(`Turn ${p.display_name} down? You can let them try again later.`)) void run(() => store.close(a.user_id, false)) }} className={`${quietButton} !text-[#f0a3ab]`}>Turn down</button>
         </span>}
       </div>
@@ -93,7 +86,35 @@ function Tally({ yes, needed }: { yes: number; needed: number }) {
   )
 }
 
-function Others({ title, people, action, onAction }: { title: string; people: Profile[]; action?: string; onAction?: (id: string) => Promise<string> }) {
+/** Accepted people waiting for their Discord invite, which an admin sends by hand. */
+function Invites({ store, people, isAdmin }: { store: Ceremony; people: ReadonlyMap<string, Profile>; isAdmin: boolean }) {
+  const [error, setError] = useState('')
+  const [copied, setCopied] = useState('')
+  return (
+    <section className="mt-12">
+      <h2 className="text-base">Accepted, waiting for an invite</h2>
+      <p className="mt-1 border-b border-line pb-3 text-sm text-fg-muted">{isAdmin ? 'Send each person a SORA invite on Discord, then tick it off here so they know to look.' : 'An admin sends these on Discord.'}</p>
+      <ul className="divide-y divide-line">
+        {store.toInvite.map((a) => {
+          const p = people.get(a.user_id)
+          return p && (
+            <li key={a.user_id} className="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-1 py-2 text-sm">
+              <Avatar profile={p} className="size-8 text-xs" />
+              <span className="min-w-0 flex-1"><span className="block truncate">{p.display_name}</span><span className="block truncate text-fg-muted">{a.discord}</span></span>
+              {isAdmin && <>
+                <button type="button" onClick={() => void navigator.clipboard.writeText(a.discord).then(() => setCopied(a.user_id), () => setError('Couldn’t copy. Select the name instead.'))} className={linkButton}>{copied === a.user_id ? 'Copied' : 'Copy username'}<span className="sr-only">: {p.display_name}</span></button>
+                <button type="button" onClick={() => void store.invited(a.user_id).then(setError)} className={linkButton}>Invite sent<span className="sr-only">: {p.display_name}</span></button>
+              </>}
+            </li>
+          )
+        })}
+      </ul>
+      <ErrorNote className="mt-2">{error}</ErrorNote>
+    </section>
+  )
+}
+
+function Others({ title, people, action, onAction }: { title: string; people: Profile[]; action: string; onAction: (id: string) => Promise<string> }) {
   const [error, setError] = useState('')
   return (
     <section className="mt-12">
@@ -102,8 +123,8 @@ function Others({ title, people, action, onAction }: { title: string; people: Pr
         {people.map((p) => (
           <li key={p.id} className="flex min-h-14 items-center gap-3 text-sm">
             <Avatar profile={p} className="size-8 text-xs" />
-            <span className="min-w-0 flex-1 truncate">{isPlaceholderName(p.display_name) ? 'Hasn’t picked a name yet' : p.display_name}</span>
-            {onAction && <button type="button" onClick={() => void onAction(p.id).then(setError)} className={linkButton}>{action}<span className="sr-only">: {p.display_name}</span></button>}
+            <span className="min-w-0 flex-1 truncate">{p.display_name}</span>
+            <button type="button" onClick={() => void onAction(p.id).then(setError)} className={linkButton}>{action}<span className="sr-only">: {p.display_name}</span></button>
           </li>
         ))}
       </ul>

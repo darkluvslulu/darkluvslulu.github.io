@@ -1,11 +1,12 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { TextField } from '../components/ui/Field'
 import { Wordmark } from '../components/ui/Wordmark'
+import { setApplicant } from '../lib/account'
 import { buttonClass } from '../lib/button'
 import { arrivedByEmailLink, explain, isPlaceholderName, supabase, type Profile } from './client'
 import { googleReply } from './google'
 import { LoginForm } from './LoginForm'
+import { NameForm } from './NameForm'
 import { signOut, stopPush } from './push'
 import { PasswordForm } from './PasswordForm'
 import { AddPhone, CodeForm } from './TwoStep'
@@ -13,7 +14,6 @@ import type { Access } from './secondStep'
 import { currentTheme, paintTheme } from './looks'
 import { quietButton } from './ui'
 import { Workspace } from './Workspace'
-import { Bloom, SealedRoom } from './SealedRoom'
 
 /** Decides what a visitor sees: login, set password, waiting for approval, or the workspace. */
 export default function Portal() {
@@ -39,13 +39,14 @@ export default function Portal() {
     // Fires once immediately with the stored session, then on every change.
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
       setSession(next)
+      if (!next) setApplicant(false)
       if (event === 'SIGNED_OUT') void stopPush() // e.g. the login ran out
       if (event === 'PASSWORD_RECOVERY') setNeedsPassword(true)
     })
     return () => data.subscription.unsubscribe()
   }, [])
 
-  if (session === undefined || (finishing && !session)) return <Card title="Staff"><p role="status" className="text-sm text-fg-muted">Loading…</p></Card>
+  if (session === undefined || finishing) return <Card title="One moment"><p role="status" className="text-sm text-fg-muted">Loading…</p></Card>
   if (!session) return <Card title="Sign in"><LoginForm initialError={googleError} /></Card>
   if (needsPassword) {
     return <Card title="Choose a password"><PasswordForm askCurrent={false} onDone={() => setNeedsPassword(false)} /></Card>
@@ -58,11 +59,9 @@ function Member({ userId }: { userId: string }) {
   const [access, setAccess] = useState<Access>()
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
-  /** Set when the team lets them in while they're watching. */
-  const [blooming, setBlooming] = useState(false)
 
   useEffect(() => {
-    let live = true, waiting = false
+    let live = true
     const load = async () => {
       const [{ data, error: noProfile }, { data: may, error: noAccess }] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
@@ -75,8 +74,7 @@ function Member({ userId }: { userId: string }) {
       if (failed) return
       setAccess(noAccess ? 'ok' : (may as Access))
       setMe(data)
-      if (waiting && data?.active) setBlooming(true)
-      waiting = data?.active === false
+      if (data?.active) setApplicant(false)
     }
     const changes = supabase
       .channel(`me-${crypto.randomUUID()}`)
@@ -94,44 +92,22 @@ function Member({ userId }: { userId: string }) {
   if (me?.active && access === 'setup') {
     return <Card title="Protect your account"><p className="mb-6 text-sm text-fg-muted">You’re an admin, so your account needs two-step login: a code from your phone as well as your usual sign-in.</p><AddPhone onDone={retry} />{leave}</Card>
   }
-  if (me?.active && blooming) return <Bloom me={me} onDone={() => setBlooming(false)} />
   if (me?.active) return <Workspace me={me} />
   if (me === undefined && !error) return <Card title="Staff"><p role="status" className="text-sm text-fg-muted">Loading…</p></Card>
   if (me && !error && isPlaceholderName(me.display_name)) {
-    return <Card title="Pick a name"><NameForm userId={userId} onDone={() => setAttempt((n) => n + 1)} /></Card>
+    return <Card title="Pick a name"><NameForm userId={userId} hint="Use your Discord name so an admin recognises you. This is what other members see." action="Request access" onDone={() => setAttempt((n) => n + 1)} /></Card>
   }
-  const card = (
+  return (
     <Card title={error ? 'Can’t load your account' : 'Waiting for approval'}>
       <p role={error ? 'alert' : undefined} className="text-sm text-fg-muted">
         {error || `You’re signed up${me ? ` as ${me.display_name}` : ''}. An admin needs to approve you, so let them know the name you picked. This page opens by itself once they do.`}
       </p>
+      {!error && <p className="mt-4 text-sm text-fg-muted">This area is for the ROZE team. Here for SORA? <a href={`${import.meta.env.BASE_URL}apply/`} className="text-accent underline underline-offset-2 hover:text-fg">Apply here</a> instead.</p>}
       <div className="mt-8 flex gap-3">
         {error && <button type="button" className={buttonClass()} onClick={() => setAttempt((n) => n + 1)}>Try again</button>}
         <button type="button" className={buttonClass('secondary')} onClick={() => void signOut()}>Sign out</button>
       </div>
     </Card>
-  )
-  return me && !error ? <SealedRoom me={me} fallback={card} /> : card
-}
-
-function NameForm({ userId, onDone }: { userId: string; onDone: () => void }) {
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const submit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    const display_name = String(new FormData(e.currentTarget).get('display-name')).trim()
-    if (!display_name) return setError('Enter a name.')
-    setBusy(true)
-    const { error: failed } = await supabase.from('profiles').update({ display_name }).eq('id', userId)
-    setBusy(false)
-    if (failed) setError(explain(failed))
-    else onDone()
-  }
-  return (
-    <form onSubmit={(e) => void submit(e)} className="space-y-5">
-      <TextField label="Display name" name="display-name" maxLength={40} autoComplete="nickname" hint="Use your Discord name so an admin recognises you. This is what other members see." error={error || undefined} required autoFocus />
-      <button type="submit" disabled={busy} className={`${buttonClass()} w-full disabled:opacity-60`}>{busy ? 'Saving…' : 'Request access'}</button>
-    </form>
   )
 }
 

@@ -118,15 +118,16 @@ export const ventures: Venture[] = [
     focusTitle: 'What SORA stands for',
     focusIntro: 'The principles every member is accepted on — and expected to uphold.',
     focus: [
-      'Selective membership — access is earned through vetting, never through public sign-up',
+      'Selective membership — access is earned through vetting, never by simply signing up',
       'Trust and mutual respect — the foundation of every interaction',
       'Community standards — clear expectations, held by every member',
       'A curated membership — chosen with care, so the community stays what it is',
     ],
     status: 'Vetted membership',
-    statusNote: 'Joining is not open to everyone. Prospective members are vetted and must be accepted before receiving access.',
+    statusNote: 'Joining is not open to everyone. Prospective members apply, are vetted and must be accepted before receiving access.',
     links: [],
     linksEmpty: 'There is no public invite. Access is granted only to accepted members.',
+    takesApplications: true,
     facts: [
       { label: 'Type', value: 'Private community' },
       { label: 'Platform', value: 'Discord' },

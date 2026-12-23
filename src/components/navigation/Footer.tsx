@@ -26,6 +26,7 @@ export function Footer() {
           <p className="mb-3 font-medium">ROZE</p>
           <ul>
             {[...nav.slice(1), { to: '/contact', label: 'Contact' }].map((item) => <li key={item.to}><Link to={item.to} className={link}>{item.label}</Link></li>)}
+            <li><a href={`${import.meta.env.BASE_URL}apply/`} className={link}>Apply to SORA</a></li>
           </ul>
         </nav>
         <nav aria-label="Ventures">

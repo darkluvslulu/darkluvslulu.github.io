@@ -44,6 +44,8 @@ export interface Venture {
   focusTitle?: string
   /** Text shown when `links` is empty. */
   linksEmpty?: string
+  /** Shows a button to the Apply page. */
+  takesApplications?: boolean
   focusIntro?: string
   /** Set false for ventures where product screenshots do not apply (e.g. a community). */
   showImagery?: boolean

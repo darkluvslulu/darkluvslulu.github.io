@@ -19,7 +19,7 @@ interface Props {
   calls: ReadonlyMap<string, string[]>
   counts: ReadonlyMap<string, number>
   waiting: Note[]
-  /** Applicants this member hasn't voted on. */
+  /** Applicants this member hasn't voted on, and for admins, invites to send. */
   votes: number
   streams: ReadonlyMap<string, Stream>
   /** Accounts waiting for approval and open reports; admins only. */

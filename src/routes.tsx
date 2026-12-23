@@ -37,6 +37,7 @@ export const routes: RouteObject[] = [
       { path: 'ventures', element: load('VenturesPage', () => import('./pages/VenturesPage')) },
       { path: 'ventures/:slug', element: load('VenturePage', () => import('./pages/VenturePage')) },
       { path: 'community', element: load('CommunityPage', () => import('./pages/CommunityPage')) },
+      { path: 'apply', element: load('ApplyPage', () => import('./pages/ApplyPage')) },
       { path: 'contact', element: load('ContactPage', () => import('./pages/ContactPage')) },
       { path: 'privacy', element: load('PrivacyPage', () => import('./pages/PrivacyPage')) },
       { path: 'terms', element: load('TermsPage', () => import('./pages/TermsPage')) },

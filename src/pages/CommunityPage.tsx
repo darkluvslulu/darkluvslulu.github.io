@@ -1,13 +1,14 @@
 import { Page } from '../components/layout/Page'
 import { PageHero } from '../components/layout/PageHero'
-import { ButtonLink } from '../components/ui/Button'
+import { Arrow, ButtonLink } from '../components/ui/Button'
+import { buttonClass } from '../lib/button'
 import { Reveal } from '../components/ui/Reveal'
 import { guidelines } from '../data/site'
 
 const steps = [
-  { title: 'Get to know us.', body: 'SORA isn’t an open server and has no public invite. People come in through members who know them.' },
-  { title: 'Be vetted.', body: 'Every prospective member is considered individually before they’re accepted.' },
-  { title: 'Belong.', body: 'Members meet in SORA on Discord.' },
+  { title: 'Apply.', body: 'SORA isn’t an open server and has no public invite. Tell us who you are and what you’d bring.' },
+  { title: 'Be vetted.', body: 'The team reads every application and votes on it.' },
+  { title: 'Belong.', body: 'If you’re accepted, an admin sends you a personal invite to SORA on Discord.' },
 ] as const
 
 export default function CommunityPage() {
@@ -19,7 +20,11 @@ export default function CommunityPage() {
         <ol className="grid gap-10 border-t border-line pt-10 md:grid-cols-3">
           {steps.map((s) => <li key={s.title}><h3 className="text-lg font-medium">{s.title}</h3><p className="mt-2 text-fg-muted">{s.body}</p></li>)}
         </ol>
-        <div className="mt-12"><ButtonLink to="/ventures/sora" variant="secondary" arrow>More about SORA</ButtonLink></div>
+        <div className="mt-12 flex flex-wrap gap-3">
+          {/* A full page load, not <Link>: applying has its own security policy. */}
+          <a href={`${import.meta.env.BASE_URL}apply/`} className={buttonClass()}>Apply to join<Arrow /></a>
+          <ButtonLink to="/ventures/sora" variant="secondary" >More about SORA</ButtonLink>
+        </div>
       </section>
       <section aria-labelledby="guidelines-title" className="border-t border-line">
         <Reveal className="container-page grid gap-10 py-(--spacing-section) lg:grid-cols-[1fr_1.6fr]">

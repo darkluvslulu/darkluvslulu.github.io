@@ -40,7 +40,7 @@ export function LoginForm({ initialError }: { initialError: string }) {
   return (
     <>
     <button type="button" disabled={busy} onClick={() => void google()} className={`${buttonClass()} w-full disabled:opacity-60`}>Continue with Google</button>
-    <p className="mt-4 text-xs text-fg-muted">New here? This also requests access.</p>
+    <p className="mt-4 text-xs text-fg-muted">For the ROZE team. Here for SORA? <a href={`${import.meta.env.BASE_URL}apply/`} className="text-accent underline underline-offset-2 hover:text-fg">Apply here</a>.</p>
     <p className="my-8 flex items-center gap-4 text-xs text-fg-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">or use a password</p>
     <form onSubmit={(e) => void submit(e)} className="space-y-5">
       <TextField label="Email" name="email" type="email" autoComplete="username" required />

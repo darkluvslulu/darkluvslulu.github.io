@@ -35,6 +35,9 @@ const csp = cspFor(`'self'${contactOrigin}`)
 // Only allowed once a Discord server is set.
 const discord = backend.discordServerId
 const staffCsp = `${cspFor(`'self' ${backend.url} ${backend.url.replace('https:', 'wss:')} https://*.livekit.cloud wss://*.livekit.cloud${discord && ' https://discord.com/api/guilds/'}`)}; frame-src https://player.twitch.tv; media-src blob: ${backend.url}`.replace("img-src 'self' data:", `img-src 'self' data: blob: ${backend.url} https://static-cdn.jtvnw.net${discord && ' https://cdn.discordapp.com'}`)
+// Applying to SORA needs the backend too, but nothing else the portal uses.
+const applyCsp = cspFor(`'self' ${backend.url} ${backend.url.replace('https:', 'wss:')}`)
+const policies = { [staffMeta.path]: staffCsp, '/apply': applyCsp }
 const urlFor = (path) => (path === '/' ? `${siteUrl}/` : `${siteUrl}${path}/`)
 const appUrl = (path) => (path === '/' ? basePath : `${basePath}${path.slice(1)}`)
 
@@ -51,7 +54,7 @@ const heroPreload = `<link rel="preload" href="${basePath}brand/rose.webp" as="i
 async function page({ title, description, path }, { hydrate }) {
   const markup = await renderApp(appUrl(path ?? '/__not-found__'))
   const isPublic = path !== null && path !== staffMeta.path
-  const head = [`<meta http-equiv="Content-Security-Policy" content="${path === staffMeta.path ? staffCsp : csp}" />`, ...fontPreloads]
+  const head = [`<meta http-equiv="Content-Security-Policy" content="${policies[path] ?? csp}" />`, ...fontPreloads]
   if (path === '/') head.push(heroPreload)
   // Lets phones add the portal to the home screen, which iPhones require for notifications.
   if (path === staffMeta.path) head.push(`<link rel="manifest" href="${basePath}staff/app.webmanifest" />`)

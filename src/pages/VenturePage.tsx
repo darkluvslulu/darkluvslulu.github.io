@@ -5,6 +5,8 @@ import { isFirstPaint } from '../lib/firstPaint'
 import { Page } from '../components/layout/Page'
 import { VentureMark } from '../components/ventures/VentureMark'
 import { VentureCard } from '../components/ventures/VentureCard'
+import { Arrow } from '../components/ui/Button'
+import { buttonClass } from '../lib/button'
 import { Reveal } from '../components/ui/Reveal'
 import { StatusBadge } from '../components/ui/StatusBadge'
 import { getVenture, ventures } from '../data/ventures'
@@ -41,6 +43,9 @@ export default function VenturePage() {
             <m.p variants={fadeUp} className="mt-6 max-w-2xl text-lead" style={{ color: t.muted }}>
               {v.positioning}
             </m.p>
+            {v.takesApplications && (
+              <m.div variants={fadeUp} className="mt-10"><a href={`${import.meta.env.BASE_URL}apply/`} className={buttonClass()}>Apply to join<Arrow /></a></m.div>
+            )}
           </m.div>
         </header>
 

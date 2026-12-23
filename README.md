@@ -93,7 +93,8 @@ Login and chat with admin approval, backed by Supabase. The page is static; the 
    address: `super-api`, set in `src/staff/backendFunction.ts`) with **Verify JWT** off. Calls also need the
    secrets `LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`. The function also takes removed members out of calls and deletes files nothing uses any more, so redeploy it whenever it changes.
    LIVE badges need `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET` from an app on dev.twitch.tv.
-5. New people answer the questions under **Ceremony**, and staff vote them in. Admins can also let someone in directly.
+5. New people on the staff page have no access until an admin approves them under **Directory**.
+6. People apply to SORA at `/apply`. Staff vote under **Ceremony**; being accepted never gives portal access.
 
 ### Two-step login, admin log and lockdown
 

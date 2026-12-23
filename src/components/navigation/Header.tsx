@@ -3,29 +3,23 @@ import { Link, NavLink, useLocation } from 'react-router'
 import { AnimatePresence, m } from 'framer-motion'
 import { ChevronDown, Menu, X } from 'lucide-react'
 import { nav } from '../../data/site'
-import { backend } from '../../data/backend'
 import { ventures } from '../../data/ventures'
 import { Wordmark } from '../ui/Wordmark'
 import { buttonClass } from '../../lib/button'
+import { onAccountChange, readAccount, type Account } from '../../lib/account'
 import { ease } from '../../lib/motion'
 
-const portal = `${import.meta.env.BASE_URL}staff/`
-
-/** Whether this browser holds a portal login. Only changes a label: the portal itself checks the login. */
-const signedIn = () => {
-  try {
-    return localStorage.getItem(`sb-${new URL(backend.url).hostname.split('.')[0]}-auth-token`) !== null
-  } catch {
-    return false
-  }
+const accounts = {
+  none: { label: 'Sign in', href: `${import.meta.env.BASE_URL}staff/` },
+  applicant: { label: 'My application', href: `${import.meta.env.BASE_URL}apply/` },
+  portal: { label: 'Open portal', href: `${import.meta.env.BASE_URL}staff/` },
 }
-const never = () => () => undefined
 
 export function Header() {
   const [scrolled, setScrolled] = useState(false)
   const [open, setOpen] = useState(false)
   const { pathname } = useLocation()
-  const member = useSyncExternalStore(never, signedIn, () => false)
+  const account = accounts[useSyncExternalStore<Account>(onAccountChange, readAccount, () => 'none')]
   const toggleRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
 
@@ -75,7 +69,6 @@ export function Header() {
     }
   }, [open])
 
-  const account = member ? 'Open portal' : 'Sign in'
   return (
     <>
       <header className="fixed inset-x-0 top-0 z-50 isolate">
@@ -109,7 +102,7 @@ export function Header() {
           <div className="ml-auto hidden items-center gap-2 lg:flex">
             <NavLink to="/contact" className={({ isActive }) => `inline-flex h-11 items-center px-3 text-sm transition-colors ${isActive ? 'text-fg' : 'text-fg-muted hover:text-fg'}`}>Contact</NavLink>
             {/* A full page load, not <Link>: the portal has its own security policy. */}
-            <a href={portal} className={`${buttonClass('secondary')} !min-h-9 !px-3.5`}>{account}</a>
+            <a href={account.href} className={`${buttonClass('secondary')} !min-h-9 !px-3.5`}>{account.label}</a>
           </div>
 
           <button
@@ -152,7 +145,7 @@ export function Header() {
                   </li>
                 ))}
               </ul>
-              <a href={portal} className={`${buttonClass()} mt-auto w-full`}>{account}</a>
+              <a href={account.href} className={`${buttonClass()} mt-auto w-full`}>{account.label}</a>
             </nav>
           </m.div>
         )}
