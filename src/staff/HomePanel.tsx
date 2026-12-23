@@ -1,3 +1,4 @@
+import { useDiscord } from './useDiscord'
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { buttonClass } from '../lib/button'
 import { Avatar } from './Avatar'
@@ -91,6 +92,7 @@ export function HomePanel({ me, channels, people, online, calls, current, notes,
               {!events.events?.length && <p className="text-sm text-fg-muted">{events.error || 'Nothing planned yet.'}</p>}
               <ul className="-my-3 divide-y divide-line">{events.events?.slice(0, 2).map((e) => <EventRow key={e.id} event={e} store={events} me={me} people={people} />)}</ul>
             </Block>
+            {staff && <OnDiscord admin={me.role === 'admin'} />}
             {staff && (
               <Block title="Your tasks" action={<button type="button" onClick={() => onPage('tasks')} className={linkButton}>Open board</button>}>
                 {todo.length === 0 && <p className="text-sm text-fg-muted">{store.error || (store.tasks ? 'Nothing assigned to you right now.' : 'Loading…')}</p>}
@@ -114,6 +116,44 @@ export function HomePanel({ me, channels, people, online, calls, current, notes,
         <button type="button" onClick={() => onPage('guidelines')} className={`${quietButton} mt-12`}>Community guidelines</button>
       </div>
     </div>
+  )
+}
+
+const DOT: Record<string, string> = { online: 'bg-[#7fd6a4]', idle: 'bg-[#e9c46a]', dnd: 'bg-[#e58a94]' }
+const SHOWN = 6
+
+function OnDiscord({ admin }: { admin: boolean }) {
+  const discord = useDiscord()
+  const [all, setAll] = useState(false)
+  if (!discord || (discord.state !== 'ok' && !admin)) return null
+  if (discord.state !== 'ok') {
+    return (
+      <Block title="On Discord">
+        <p className="text-sm text-fg-muted">{discord.state === 'off' ? 'Turn on the widget in your Discord server’s settings to show who’s online.' : discord.state === 'missing' ? 'No Discord server has the ID this site was given.' : 'Discord isn’t answering right now.'} Only admins see this.</p>
+      </Block>
+    )
+  }
+  // People in voice first.
+  const members = [...discord.members].sort((a, b) => Number(b.voice !== '') - Number(a.voice !== ''))
+  return (
+    <Block title="On Discord" action={<span className="text-sm text-fg-muted">{discord.online.toLocaleString()} online</span>}>
+      <p className="truncate text-xs text-fg-muted">{discord.name}</p>
+      <ul>
+        {(all ? members : members.slice(0, SHOWN)).map((m) => (
+          <li key={m.id} className="flex min-h-12 items-center gap-3">
+            <span className="relative shrink-0">
+              <img src={m.avatar} alt="" width={32} height={32} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="size-8 rounded-full bg-surface object-cover" />
+              <span aria-hidden="true" className={`absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-bg ${DOT[m.status] ?? 'bg-fg-muted'}`} />
+            </span>
+            <span className="min-w-0 flex-1 text-sm">
+              <span className="block truncate">{m.name}<span className="sr-only">, {m.status === 'dnd' ? 'do not disturb' : m.status}</span></span>
+              {(m.voice || m.doing) && <span className="block truncate text-xs text-fg-muted">{m.voice ? `In voice: ${m.voice}` : m.doing}</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {members.length > SHOWN && <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className={linkButton}>{all ? 'Show fewer' : `Show ${members.length - SHOWN} more`}</button>}
+    </Block>
   )
 }
 

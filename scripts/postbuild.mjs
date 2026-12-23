@@ -32,7 +32,9 @@ const cspFor = (connect) =>
   `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src ${connect}; form-action 'self'; base-uri 'self'; object-src 'none'`
 const csp = cspFor(`'self'${contactOrigin}`)
 // The staff portal may talk to its own backend (HTTPS and live updates) and the call servers, and nothing else.
-const staffCsp = `${cspFor(`'self' ${backend.url} ${backend.url.replace('https:', 'wss:')} https://*.livekit.cloud wss://*.livekit.cloud`)}; frame-src https://player.twitch.tv; media-src blob: ${backend.url}`.replace("img-src 'self' data:", `img-src 'self' data: blob: ${backend.url} https://static-cdn.jtvnw.net`)
+// Only allowed once a Discord server is set.
+const discord = backend.discordServerId
+const staffCsp = `${cspFor(`'self' ${backend.url} ${backend.url.replace('https:', 'wss:')} https://*.livekit.cloud wss://*.livekit.cloud${discord && ' https://discord.com/api/guilds/'}`)}; frame-src https://player.twitch.tv; media-src blob: ${backend.url}`.replace("img-src 'self' data:", `img-src 'self' data: blob: ${backend.url} https://static-cdn.jtvnw.net${discord && ' https://cdn.discordapp.com'}`)
 const urlFor = (path) => (path === '/' ? `${siteUrl}/` : `${siteUrl}${path}/`)
 const appUrl = (path) => (path === '/' ? basePath : `${basePath}${path.slice(1)}`)
 
