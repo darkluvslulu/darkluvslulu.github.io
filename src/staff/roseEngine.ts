@@ -111,6 +111,9 @@ export class Rose {
   private locked = false
   private lock = 0
   private bloom = 0
+  /** How far it may open, and how far it is. */
+  private limit = 1
+  private opened = 1
   private spin = -1.1
   private time = 0
   private burst = Infinity
@@ -180,6 +183,13 @@ export class Rose {
     this.started = true
   }
 
+  /** 0 is a closed bud, 1 a full rose. The first call sets it at once, later ones move it. */
+  setOpen(open: number) {
+    if (!this.started) this.opened = open
+    else if (open === 1 && this.limit < 1) this.burst = -0.6
+    this.limit = open
+  }
+
   setLocked(locked: boolean) {
     if (this.locked && !locked) this.burst = -0.5
     this.locked = locked
@@ -226,6 +236,7 @@ export class Rose {
     this.spin += dt * (this.calm ? 0.05 : 0.11)
     this.burst += dt
     this.bloom = Math.min(1, this.bloom + dt / (this.calm ? 1.2 : 3.2))
+    this.opened += (this.limit - this.opened) * Math.min(1, dt * 1.3)
     this.lock = clamp(this.lock + (this.locked ? dt : -dt) / 2.4)
     this.places.forEach((p, i) => {
       const turn = this.started && this.bloom < 1 ? (this.bloom * 1.6 > (i / this.places.length) * 0.9 ? 1 : 0) : 1
@@ -263,7 +274,7 @@ export class Rose {
 
   private petals(picking: boolean) {
     const red = smooth(this.lock), t = this.time
-    const open = mix(mix(0.12, 1, smooth(this.bloom)), 0.02, smooth(this.lock * 1.15)) * (1 + 0.012 * Math.sin(t * 1.5))
+    const open = mix(mix(0.12, 1, smooth(this.bloom) * this.opened), 0.02, smooth(this.lock * 1.15)) * (1 + 0.012 * Math.sin(t * 1.5))
     // Two soft thuds, like a heart.
     const since = t % 1.3, beat = red * (Math.exp(-since / 0.18) + (since > 0.28 ? 0.6 * Math.exp(-(since - 0.28) / 0.18) : 0)) * (this.calm ? 0.35 : 1)
     this.places.forEach((p, i) => {

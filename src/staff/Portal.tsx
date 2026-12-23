@@ -13,6 +13,7 @@ import type { Access } from './secondStep'
 import { currentTheme, paintTheme } from './looks'
 import { quietButton } from './ui'
 import { Workspace } from './Workspace'
+import { Bloom, SealedRoom } from './SealedRoom'
 
 /** Decides what a visitor sees: login, set password, waiting for approval, or the workspace. */
 export default function Portal() {
@@ -57,9 +58,11 @@ function Member({ userId }: { userId: string }) {
   const [access, setAccess] = useState<Access>()
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
+  /** Set when the team lets them in while they're watching. */
+  const [blooming, setBlooming] = useState(false)
 
   useEffect(() => {
-    let live = true
+    let live = true, waiting = false
     const load = async () => {
       const [{ data, error: noProfile }, { data: may, error: noAccess }] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
@@ -72,6 +75,8 @@ function Member({ userId }: { userId: string }) {
       if (failed) return
       setAccess(noAccess ? 'ok' : (may as Access))
       setMe(data)
+      if (waiting && data?.active) setBlooming(true)
+      waiting = data?.active === false
     }
     const changes = supabase
       .channel(`me-${crypto.randomUUID()}`)
@@ -89,12 +94,13 @@ function Member({ userId }: { userId: string }) {
   if (me?.active && access === 'setup') {
     return <Card title="Protect your account"><p className="mb-6 text-sm text-fg-muted">You’re an admin, so your account needs two-step login: a code from your phone as well as your usual sign-in.</p><AddPhone onDone={retry} />{leave}</Card>
   }
+  if (me?.active && blooming) return <Bloom me={me} onDone={() => setBlooming(false)} />
   if (me?.active) return <Workspace me={me} />
   if (me === undefined && !error) return <Card title="Staff"><p role="status" className="text-sm text-fg-muted">Loading…</p></Card>
   if (me && !error && isPlaceholderName(me.display_name)) {
     return <Card title="Pick a name"><NameForm userId={userId} onDone={() => setAttempt((n) => n + 1)} /></Card>
   }
-  return (
+  const card = (
     <Card title={error ? 'Can’t load your account' : 'Waiting for approval'}>
       <p role={error ? 'alert' : undefined} className="text-sm text-fg-muted">
         {error || `You’re signed up${me ? ` as ${me.display_name}` : ''}. An admin needs to approve you, so let them know the name you picked. This page opens by itself once they do.`}
@@ -105,6 +111,7 @@ function Member({ userId }: { userId: string }) {
       </div>
     </Card>
   )
+  return me && !error ? <SealedRoom me={me} fallback={card} /> : card
 }
 
 function NameForm({ userId, onDone }: { userId: string; onDone: () => void }) {

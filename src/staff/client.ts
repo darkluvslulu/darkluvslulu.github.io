@@ -66,6 +66,9 @@ export type Going = { event_id: string; user_id: string }
 export type Guest = { channel_id: string; member_id: string }
 export type Report = { id: string; reporter_id: string | null; member_id: string | null; message_id: number | null; excerpt: string; reason: string; status: 'open' | 'closed'; created_at: string }
 export type LogLine = { id: number; created_at: string; actor_id: string | null; actor: string; action: string; target: string; detail: string }
+export type CeremonyRules = { questions: string[]; votes_needed: number }
+export type Application = { user_id: string; answers: { question: string; answer: string }[]; status: 'answering' | 'open' | 'accepted' | 'declined'; yes: number; created_at: string }
+export type Vote = { user_id: string; voter_id: string; in_favour: boolean; created_at: string }
 /** A message meant for this member. */
 export type Note = Pick<Message, 'id' | 'channel_id' | 'author_id' | 'body' | 'media_type' | 'created_at'> & { kind: 'direct' | 'reply' | 'mention'; seen: boolean }
 
@@ -86,6 +89,9 @@ type Database = {
       event_going: Table<Going, { event_id: string }, Record<string, never>>
       channel_members: Table<Guest, Guest, Record<string, never>>
       reports: Table<Report, Record<string, never>, { status: Report['status'] }>
+      ceremony: Table<CeremonyRules, Record<string, never>, Record<string, never>>
+      applications: Table<Application, Record<string, never>, Record<string, never>>
+      application_votes: Table<Vote, Record<string, never>, Record<string, never>>
       site_state: Table<{ only_one: boolean; locked_at: string | null; locked_by: string | null }, Record<string, never>, Record<string, never>>
       admin_log: Table<LogLine, Record<string, never>, Record<string, never>>
     }
@@ -100,6 +106,10 @@ type Database = {
       inbox: { Args: Record<string, never>; Returns: Note[] }
       my_access: { Args: Record<string, never>; Returns: string }
       set_lockdown: { Args: { locked: boolean }; Returns: undefined }
+      apply_to_join: { Args: { answers: string[] }; Returns: undefined }
+      vote: { Args: { applicant: string; in_favour: boolean | null }; Returns: undefined }
+      close_application: { Args: { applicant: string; try_again: boolean }; Returns: undefined }
+      set_ceremony: { Args: { new_questions: string[]; new_votes: number }; Returns: undefined }
       open_dm: { Args: { other: string }; Returns: string }
       pin_message: { Args: { message: number; pinned: boolean }; Returns: undefined }
       save_push_device: { Args: { device_endpoint: string; device_p256dh: string; device_auth: string }; Returns: undefined }

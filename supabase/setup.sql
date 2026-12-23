@@ -931,7 +931,11 @@ begin
     return null;
   end if;
   if new.active is distinct from old.active then
-    perform private.note(case when new.active then 'access-given' else 'access-removed' end, new.display_name, new.role);
+    if new.active and coalesce(current_setting('roze.voted_in', true), '') <> '' then
+      perform private.note('voted-in', new.display_name, current_setting('roze.voted_in', true));
+    else
+      perform private.note(case when new.active then 'access-given' else 'access-removed' end, new.display_name, new.role);
+    end if;
   end if;
   if new.role is distinct from old.role then perform private.note('role', new.display_name, old.role || ' → ' || new.role); end if;
   if new.muted_until is distinct from old.muted_until then
@@ -1035,6 +1039,169 @@ revoke all on function private.note(text, text, text), private.on_write_locked()
   private.log_guest(), private.log_message(), private.log_simple() from public;
 revoke all on function public.my_access(), public.set_lockdown(boolean) from public, anon;
 grant execute on function public.my_access(), public.set_lockdown(boolean) to authenticated;
+
+-- ---------- The ceremony: questions, votes, and a way in ---------------------
+
+-- What new people are asked, and how many yes votes let someone in. One row, changed through set_ceremony.
+create table if not exists public.ceremony (
+  only_one     boolean primary key default true check (only_one),
+  questions    text[] not null,
+  votes_needed integer not null default 3 check (votes_needed between 1 and 20)
+);
+insert into public.ceremony (questions) values (array[
+  'What should we call you, and how did you find us?',
+  'What do you bring to the group?',
+  'What does trust mean to you?',
+  'Who here can vouch for you, if anyone?'
+]) on conflict do nothing;
+
+-- One per person. The questions are copied along with the answers, so editing them later changes nothing here.
+-- 'answering' means an admin gave them another try. "yes" is all an applicant learns about the voting.
+create table if not exists public.applications (
+  user_id    uuid primary key references public.profiles (id) on delete cascade,
+  answers    jsonb not null default '[]',
+  status     text not null default 'open' check (status in ('answering', 'open', 'accepted', 'declined')),
+  yes        integer not null default 0,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.application_votes (
+  user_id    uuid not null references public.applications (user_id) on delete cascade,
+  voter_id   uuid not null references public.profiles (id) on delete cascade,
+  in_favour  boolean not null,
+  created_at timestamptz not null default now(),
+  primary key (user_id, voter_id)
+);
+
+-- Someone who had access and lost it can't be voted back in: only an admin opens that door again.
+create or replace function private.on_access_changed() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.active then
+    update public.applications set status = 'accepted' where user_id = new.id;
+  else
+    insert into public.applications (user_id, status) values (new.id, 'declined')
+    on conflict (user_id) do update set status = 'declined';
+  end if;
+  return null;
+end
+$$;
+drop trigger if exists on_access_changed on public.profiles;
+create trigger on_access_changed after update of active on public.profiles
+  for each row when (new.active is distinct from old.active) execute function private.on_access_changed();
+-- The same for people removed before this existed: they left traces that someone still waiting can't have.
+insert into public.applications (user_id, status)
+select p.id, 'declined' from public.profiles p
+where not p.active and (exists (select 1 from public.channel_reads r where r.user_id = p.id) or exists (select 1 from public.messages m where m.author_id = p.id))
+on conflict (user_id) do nothing;
+
+create or replace function public.apply_to_join(answers text[]) returns void
+language plpgsql security definer set search_path = '' as $$
+declare asked text[]; said jsonb;
+begin
+  -- Also refuses a login that still owes its two-step code.
+  if not private.login_is_enough() or not exists (
+    select 1 from public.profiles where id = auth.uid() and not active and display_name !~ '^member-[0-9a-f]{8}$') then
+    raise exception 'Not allowed' using errcode = '42501';
+  end if;
+  select questions into asked from public.ceremony;
+  if array_ndims(answers) is distinct from 1 or array_length(answers, 1) <> array_length(asked, 1)
+     or exists (select 1 from unnest(answers) a where a is null or btrim(a) = '' or char_length(a) > 1000) then
+    raise exception 'Answer every question' using errcode = '23514';
+  end if;
+  select jsonb_agg(jsonb_build_object('question', q, 'answer', btrim(a)) order by n) into said
+  from unnest(asked, answers) with ordinality t (q, a, n);
+  insert into public.applications as x (user_id, answers) values (auth.uid(), said)
+  on conflict (user_id) do update set answers = excluded.answers, status = 'open', yes = 0, created_at = now() where x.status = 'answering';
+  if not found then raise exception 'Already sent' using errcode = '42501'; end if;
+end
+$$;
+
+-- True or false votes, null takes it back. Enough yes votes, and more yes than no, lets the person in as a member.
+create or replace function public.vote(applicant uuid, in_favour boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+declare yeses integer; noes integer; needed integer;
+begin
+  if not private.is_staff() then raise exception 'Only staff can vote' using errcode = '42501'; end if;
+  -- One vote at a time per person, and never halfway through an admin changing who has access.
+  lock table public.profiles in row exclusive mode;
+  perform 1 from public.applications where user_id = applicant and status = 'open' for update;
+  if not found then raise exception 'Not open for votes' using errcode = 'P0002'; end if;
+  if vote.in_favour is null then
+    delete from public.application_votes v where v.user_id = applicant and v.voter_id = auth.uid();
+  else
+    insert into public.application_votes (user_id, voter_id, in_favour) values (applicant, auth.uid(), vote.in_favour)
+    on conflict (user_id, voter_id) do update set in_favour = excluded.in_favour, created_at = now();
+  end if;
+  -- Only people who may still vote count.
+  select count(*) filter (where v.in_favour), count(*) filter (where not v.in_favour) into yeses, noes
+  from public.application_votes v join public.profiles p on p.id = v.voter_id and p.active and p.role in ('admin', 'staff')
+  where v.user_id = applicant;
+  update public.applications set yes = yeses where user_id = applicant;
+  select votes_needed into needed from public.ceremony;
+  if yeses >= needed and yeses > noes then
+    perform set_config('roze.voted_in', yeses || ' yes, ' || noes || ' no', true);
+    update public.profiles set active = true, role = 'member' where id = applicant and not active;
+    perform set_config('roze.voted_in', '', true);
+  end if;
+end
+$$;
+
+-- Admins turn someone down, or let someone who was turned down or removed answer again.
+create or replace function public.close_application(applicant uuid, try_again boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not private.is_admin() then raise exception 'Only admins can do this' using errcode = '42501'; end if;
+  if exists (select 1 from public.profiles where id = applicant and active) then raise exception 'Already in' using errcode = '42501'; end if;
+  if try_again then
+    delete from public.application_votes v using public.applications a where a.user_id = applicant and v.user_id = applicant and a.status = 'declined';
+    update public.applications set status = 'answering', yes = 0 where user_id = applicant and status = 'declined';
+  else
+    update public.applications set status = 'declined' where user_id = applicant and status <> 'declined';
+  end if;
+  if not found then raise exception 'Nothing to change' using errcode = 'P0002'; end if;
+  perform private.note(case when try_again then 'try-again' else 'turned-down' end, (select display_name from public.profiles where id = applicant));
+end
+$$;
+
+create or replace function public.set_ceremony(new_questions text[], new_votes integer) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not private.is_admin() then raise exception 'Only admins can do this' using errcode = '42501'; end if;
+  if array_ndims(new_questions) is distinct from 1 or array_length(new_questions, 1) > 8
+     or exists (select 1 from unnest(new_questions) q where q is null or btrim(q) = '' or char_length(q) > 200) then
+    raise exception 'Between 1 and 8 questions' using errcode = '23514';
+  end if;
+  update public.ceremony set questions = (select array_agg(btrim(q) order by n) from unnest(new_questions) with ordinality t (q, n)), votes_needed = new_votes;
+  perform private.note('ceremony', '', new_votes || ' votes, ' || array_length(new_questions, 1) || ' questions');
+end
+$$;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['ceremony', 'applications', 'application_votes'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('revoke all on public.%I from public, anon, authenticated', t);
+    execute format('grant select on public.%I to authenticated', t);
+    execute format('drop trigger if exists a_lockdown on public.%I', t);
+    execute format('create trigger a_lockdown before insert or update or delete on public.%I for each statement execute function private.on_write_locked()', t);
+    if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end
+$$;
+drop policy if exists "read the questions" on public.ceremony;
+create policy "read the questions" on public.ceremony for select to authenticated using (true);
+drop policy if exists "read own application or as staff" on public.applications;
+create policy "read own application or as staff" on public.applications for select to authenticated
+  using (user_id = (select auth.uid()) or (select private.is_staff()));
+drop policy if exists "staff see the votes" on public.application_votes;
+create policy "staff see the votes" on public.application_votes for select to authenticated using ((select private.is_staff()));
+
+revoke all on function private.on_access_changed() from public;
+revoke all on function public.apply_to_join(text[]), public.vote(uuid, boolean), public.close_application(uuid, boolean), public.set_ceremony(text[], integer) from public, anon;
+grant execute on function public.apply_to_join(text[]), public.vote(uuid, boolean), public.close_application(uuid, boolean), public.set_ceremony(text[], integer) to authenticated;
 
 -- ---------- Starter channels (only when there are none) ----------------------
 
