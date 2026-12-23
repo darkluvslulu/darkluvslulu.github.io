@@ -7,6 +7,7 @@ import { Avatar } from './Avatar'
 import { useStreams, type Stream } from './live'
 import { StreamStill, StreamTile } from './StreamTile'
 import type { Burst } from './useCallSignals'
+import { facesAway } from './useFlipCamera'
 
 interface Item { key: string; person: Participant; screen?: MediaTrack; stream?: Stream }
 
@@ -108,7 +109,7 @@ function Tile({ item, profile, own, size, hand, bursts, onPick }: { item: Item; 
       style={picture ? undefined : { background: `radial-gradient(circle at 50% 40%, hsl(${hue} 16% 15%), hsl(${hue} 14% 8%))` }}
     >
       {picture
-        ? <Picture track={picture} mirrored={own && !screen} className={screen || size === 'lead' ? 'object-contain' : 'object-cover'} />
+        ? <Picture track={picture} mirrored={own && !screen && !facesAway(camera)} className={screen || size === 'lead' ? 'object-contain' : 'object-cover'} />
         : <span className="relative grid place-items-center"><Pulse person={person} hue={hue} /><Avatar profile={profile} className={`shadow-card ${small ? 'size-10 text-base' : 'size-12 text-lg md:size-24 md:text-4xl'}`} /></span>}
       {still && <StreamStill login={still.login} />}
       {/* Drawn on top, so video never covers it. */}

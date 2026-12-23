@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ConnectionError, ConnectionErrorReason, DisconnectReason, Room, RoomEvent, Track, type LocalAudioTrack } from 'livekit-client'
-import { Hand, Headphones, HeadphoneOff, Maximize2, Mic, MicOff, Minimize2, MonitorUp, PhoneOff, PictureInPicture2, Settings, Smile, Video, VideoOff } from 'lucide-react'
+import { Hand, Headphones, HeadphoneOff, Maximize2, Mic, MicOff, Minimize2, MonitorUp, PhoneOff, PictureInPicture2, Settings, Smile, SwitchCamera, Video, VideoOff } from 'lucide-react'
 import { askBackend } from './backendFunction'
 import { type Channel, type Profile } from './client'
 import { play } from './alerts'
@@ -12,6 +12,7 @@ import { CallSettings, Pop, Reactions } from './CallTools'
 import { useCallSignals } from './useCallSignals'
 import { useCallOnPhone } from './useCallOnPhone'
 import { usePopOut } from './usePopOut'
+import { useFlipCamera } from './useFlipCamera'
 import { ResizeBar } from './ResizeBar'
 import { callHeight, getVoice, isTyping, keyName, micOptions, useVoice } from './voice'
 
@@ -69,6 +70,7 @@ export default function Call({ channel, label, me: myId, profiles, big, onResize
   const signals = useCallSignals(channel.id, myId)
   const pop = usePopOut()
   const phone = useCallOnPhone(room)
+  const camera = useFlipCamera(room, setProblem)
   useVoiceLatency(room)
   const voice = useVoice()
   const handlers = useRef({ onConnected, onEnd })
@@ -226,6 +228,11 @@ export default function Call({ channel, label, me: myId, profiles, big, onResize
         <p className="min-w-0 truncate text-xs text-fg-muted"><span className="font-medium text-fg">{label}</span> · {room.remoteParticipants.size + 1}{channel.max_people ? ` of ${channel.max_people}` : ''} in the call · <Clock since={since} /></p>
         <div className="ml-auto flex shrink-0 items-center">
           <div className="mr-2">{room.state === 'reconnecting' ? <p role="status" className="text-xs text-[#e9c46a]">Reconnecting…</p> : <ConnectionMeter voice place="top-full right-0 mt-1" />}</div>
+          {camera.possible && (
+            <button type="button" disabled={camera.busy} aria-label="Flip camera" title="Flip camera" onClick={() => void camera.flip()} className="grid size-11 place-items-center text-fg hover:text-highlight disabled:opacity-50">
+              <SwitchCamera aria-hidden="true" className="size-5" strokeWidth={1.75} />
+            </button>
+          )}
           {pop.possible && (
             <button type="button" aria-label={popped ? 'Put the call back in the page' : 'Pop out call'} title={popped ? 'Put it back in the page' : 'Pop out: stays on top while you work'} onClick={() => { setOpen(undefined); if (popped) pop.close(); else void pop.open() }} className="grid size-11 place-items-center text-fg-muted hover:text-fg">
               <PictureInPicture2 aria-hidden="true" className="size-4" strokeWidth={1.75} />
