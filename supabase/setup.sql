@@ -140,6 +140,100 @@ create table if not exists public.announcements (
   author_id  uuid default auth.uid() references public.profiles (id) on delete set null,
   created_at timestamptz not null default now()
 );
+
+-- ---------- Roles, private channels and voice channels ----------
+-- Access:  admin > staff > member. A member sees only what is open to everyone.
+-- Tier, title and department are how the directory is ordered and worded; they give no access.
+alter table public.profiles drop constraint if exists profiles_role_check;
+alter table public.profiles add constraint profiles_role_check check (role in ('admin', 'staff', 'member'));
+alter table public.profiles alter column role set default 'member';
+alter table public.profiles
+  add column if not exists tier text not null default 'staff',
+  add column if not exists title text not null default '',
+  add column if not exists department text not null default '',
+  add column if not exists public_listing boolean not null default false,
+  add column if not exists muted_until timestamptz;
+alter table public.profiles drop constraint if exists profiles_place_check;
+alter table public.profiles add constraint profiles_place_check check (
+  tier in ('founder', 'executive', 'management', 'staff') and char_length(title) <= 60 and char_length(department) <= 40
+);
+
+create table if not exists public.channel_members (
+  channel_id uuid not null references public.channels (id) on delete cascade,
+  member_id  uuid not null references public.profiles (id) on delete cascade,
+  primary key (channel_id, member_id)
+);
+create index if not exists channel_members_member_idx on public.channel_members (member_id);
+
+-- Channels from before this stay staff-only, so that a new member never sees old conversations.
+-- The voice channels are added once; after that they are yours to rename or delete.
+do $$
+begin
+  if not exists (select 1 from information_schema.columns
+                 where table_schema = 'public' and table_name = 'channels' and column_name = 'kind') then
+    alter table public.channels
+      add column kind text not null default 'text',
+      add column access text not null default 'staff',
+      add column section text not null default '',
+      add column announce boolean not null default false,
+      add column max_people smallint,
+      add column position smallint not null default 0;
+    insert into public.channels (name, description, kind, access, section, position)
+    values
+      ('general-voice', 'Talk about anything', 'voice', 'everyone', 'General', 1),
+      ('lounge', 'Drop in and hang out', 'voice', 'everyone', 'General', 2),
+      ('gaming', 'Play together', 'voice', 'everyone', 'Community', 3),
+      ('media', 'Watch and listen together', 'voice', 'everyone', 'Community', 4),
+      ('staff-lounge', 'Staff only', 'voice', 'staff', 'Staff', 5),
+      ('management', 'Admins only', 'voice', 'admins', 'Staff', 6)
+    on conflict (name) do nothing;
+  end if;
+end $$;
+alter table public.channels drop constraint if exists channels_kind_check;
+alter table public.channels add constraint channels_kind_check check (
+  kind in ('text', 'voice') and access in ('everyone', 'staff', 'admins', 'members')
+  and char_length(section) <= 32 and (max_people is null or max_people between 2 and 99)
+);
+
+alter table public.announcements add column if not exists audience text not null default 'staff';
+alter table public.announcements drop constraint if exists announcements_audience_check;
+alter table public.announcements add constraint announcements_audience_check check (audience in ('staff', 'everyone'));
+
+create table if not exists public.events (
+  id         uuid primary key default gen_random_uuid(),
+  title      text not null check (btrim(title) <> '' and char_length(title) <= 120),
+  details    text not null default '' check (char_length(details) <= 2000),
+  starts_at  timestamptz not null,
+  audience   text not null default 'staff' check (audience in ('staff', 'everyone')),
+  created_by uuid default auth.uid() references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.event_going (
+  event_id uuid not null references public.events (id) on delete cascade,
+  user_id  uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  primary key (event_id, user_id)
+);
+
+-- How far each member has read, so unread marks survive closing the portal.
+create table if not exists public.channel_reads (
+  user_id    uuid not null references public.profiles (id) on delete cascade,
+  channel_id uuid not null references public.channels (id) on delete cascade,
+  last_id    bigint not null,
+  primary key (user_id, channel_id)
+);
+
+-- What members report to the admins. The words are copied, so deleting the message doesn't hide it.
+create table if not exists public.reports (
+  id          uuid primary key default gen_random_uuid(),
+  reporter_id uuid references public.profiles (id) on delete set null,
+  member_id   uuid references public.profiles (id) on delete set null,
+  message_id  bigint references public.messages (id) on delete set null,
+  excerpt     text not null default '',
+  reason      text not null check (btrim(reason) <> '' and char_length(reason) <= 500),
+  status      text not null default 'open' check (status in ('open', 'closed')),
+  created_at  timestamptz not null default now()
+);
+
 create index if not exists messages_channel_idx on public.messages (channel_id, id desc);
 create index if not exists messages_author_idx on public.messages (author_id);
 
@@ -159,10 +253,34 @@ language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.profiles where id = auth.uid() and active and role = 'admin')
 $$;
 
+create or replace function private.is_staff() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and active and role in ('admin', 'staff'))
+$$;
+
+-- An admin can pause someone's messages and microphone for a while.
+create or replace function private.may_talk() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and active and (muted_until is null or muted_until < now()))
+$$;
+
+-- THE rule for who may open a channel. Direct chats are for their two people, not even admins.
+create or replace function private.may_open(member uuid, channel uuid, access text, dm_a uuid, dm_b uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.profiles p where p.id = member and p.active and case
+      when dm_a is not null then member in (dm_a, dm_b)
+      when p.role = 'admin' or access = 'everyone' then true
+      when access = 'staff' then p.role = 'staff'
+      when access = 'members' then exists (select 1 from public.channel_members m where m.channel_id = channel and m.member_id = member)
+      else false
+    end)
+$$;
+
 create or replace function private.can_see_channel(channel uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select private.is_active() and exists (
-    select 1 from public.channels where id = channel and (dm_a is null or auth.uid() in (dm_a, dm_b)))
+  select exists (
+    select 1 from public.channels c where c.id = channel and private.may_open(auth.uid(), c.id, c.access, c.dm_a, c.dm_b))
 $$;
 
 -- A shared file is as private as the message it is in. Profile pictures are for every member.
@@ -245,8 +363,24 @@ drop trigger if exists on_name_changed on public.profiles;
 create trigger on_name_changed before insert or update of display_name on public.profiles
   for each row execute function private.on_name_changed();
 
+-- Nobody, and no script in someone's browser, can flood a channel.
+create or replace function private.on_message_added() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is not null and (select count(*) from (
+    select 1 from public.messages where author_id = auth.uid() and created_at > now() - interval '10 seconds' limit 15) recent) >= 15 then
+    raise exception 'Too many messages' using errcode = 'PT429';
+  end if;
+  return new;
+end
+$$;
+drop trigger if exists on_message_added on public.messages;
+create trigger on_message_added before insert on public.messages
+  for each row execute function private.on_message_added();
+
 revoke all on all functions in schema private from public;
-grant execute on function private.is_active(), private.is_admin(), private.can_see_channel(uuid),
+grant execute on function private.is_active(), private.is_admin(), private.is_staff(), private.may_talk(),
+  private.may_open(uuid, uuid, text, uuid, uuid), private.can_see_channel(uuid),
   private.can_see_file(text), private.can_use_topic(text, text) to authenticated;
 
 -- Only verified emails count, so junk sign-ups never reach the member list.
@@ -294,6 +428,112 @@ $$;
 revoke all on function public.set_member(uuid, text, boolean) from public, anon;
 grant execute on function public.set_member(uuid, text, boolean) to authenticated;
 
+-- Where someone stands in the directory. Admins only, and it can be yourself: it gives no access.
+create or replace function public.set_member_place(member uuid, new_tier text, new_title text, new_department text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not private.is_admin() then raise exception 'Only admins can do this' using errcode = '42501'; end if;
+  update public.profiles set tier = new_tier, title = btrim(new_title), department = btrim(new_department) where id = member;
+  if not found then raise exception 'Member not found' using errcode = 'P0002'; end if;
+end
+$$;
+
+-- Pauses someone's messages and microphone; 0 minutes ends it. Not for yourself or another admin.
+create or replace function public.set_timeout(member uuid, minutes integer) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not private.is_admin() or minutes not between 0 and 40320 then raise exception 'Not allowed' using errcode = '42501'; end if;
+  update public.profiles set muted_until = case when minutes > 0 then now() + make_interval(mins => minutes) end
+  where id = member and id <> auth.uid() and role <> 'admin';
+  if not found then raise exception 'Not allowed' using errcode = '42501'; end if;
+end
+$$;
+
+-- Reports a member, or a message the reporter can see. Ten an hour at most.
+create or replace function public.report(about_member uuid, about_message bigint, why text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare said text := ''; who uuid := about_member;
+begin
+  if not private.is_active() then raise exception 'Not allowed' using errcode = '42501'; end if;
+  if about_message is not null then
+    select left(body, 1000), author_id into said, who from public.messages where id = about_message and private.can_see_channel(channel_id);
+    if not found then raise exception 'Not allowed' using errcode = '42501'; end if;
+  elsif not exists (select 1 from public.profiles where id = about_member) then
+    raise exception 'Not allowed' using errcode = '42501';
+  end if;
+  if (select count(*) from public.reports where reporter_id = auth.uid() and created_at > now() - interval '1 hour') >= 10 then
+    raise exception 'Too many reports' using errcode = 'PT429';
+  end if;
+  insert into public.reports (reporter_id, member_id, message_id, excerpt, reason) values (auth.uid(), who, about_message, said, why);
+end
+$$;
+
+create or replace function public.mark_read(channel uuid, upto bigint) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not private.can_see_channel(channel) then raise exception 'Not allowed' using errcode = '42501'; end if;
+  insert into public.channel_reads (user_id, channel_id, last_id) values (auth.uid(), channel, upto)
+  on conflict (user_id, channel_id) do update set last_id = greatest(public.channel_reads.last_id, excluded.last_id);
+end
+$$;
+
+-- These two run with the caller's own rights, so the access rules below decide what they can count.
+-- A channel never opened counts its last three days.
+create or replace function public.unread() returns table (channel_id uuid, unread integer)
+language sql stable set search_path = '' as $$
+  select c.id, n.unread from public.channels c
+  left join public.channel_reads r on r.channel_id = c.id and r.user_id = auth.uid()
+  cross join lateral (
+    select count(*)::integer as unread from (
+      select 1 from public.messages m
+      where m.channel_id = c.id and m.author_id is distinct from auth.uid()
+        and m.id > coalesce(r.last_id, 0) and (r.last_id is not null or m.created_at > now() - interval '3 days')
+      limit 100) x) n
+  where n.unread > 0
+$$;
+
+-- Messages meant for the caller: direct ones, replies to them, and likely mentions (the page checks the exact name).
+create or replace function public.inbox() returns table (id bigint, channel_id uuid, author_id uuid, body text, media_type text, created_at timestamptz, kind text, seen boolean)
+language sql stable set search_path = '' as $$
+  select x.id, x.channel_id, x.author_id, left(x.body, 500), x.media_type, x.created_at, x.kind, x.id <= coalesce(r.last_id, 0)
+  from (
+    select m.*, case
+      when c.dm_a is not null then 'direct'
+      when q.author_id = auth.uid() then 'reply'
+      when strpos(lower(m.body), '@everyone') > 0 or strpos(lower(m.body), '@' || lower(me.display_name)) > 0 then 'mention'
+    end as kind
+    from public.messages m
+    join public.channels c on c.id = m.channel_id
+    join public.profiles me on me.id = auth.uid()
+    left join public.messages q on q.id = m.reply_to
+    where m.author_id is distinct from auth.uid() and m.created_at > now() - interval '14 days'
+  ) x
+  left join public.channel_reads r on r.channel_id = x.channel_id and r.user_id = auth.uid()
+  where x.kind is not null order by x.id desc limit 40
+$$;
+
+-- The team page on the public site. Only people who switched it on themselves, and only these details.
+create or replace function public.public_team() returns table (name text, tier text, title text, department text, bio text, hue smallint)
+language sql stable security definer set search_path = '' as $$
+  select display_name, tier, title, department, bio, hue from public.profiles
+  where active and public_listing and role in ('admin', 'staff')
+  order by array_position(array['founder', 'executive', 'management', 'staff'], tier), created_at
+$$;
+
+-- Everyone who may open a channel. Only the staff Edge Function can ask.
+create or replace function public.channel_audience(channel uuid) returns setof uuid
+language sql stable security definer set search_path = '' as $$
+  select p.id from public.channels c cross join public.profiles p
+  where c.id = channel and private.may_open(p.id, c.id, c.access, c.dm_a, c.dm_b)
+$$;
+
+revoke all on function public.set_member_place(uuid, text, text, text), public.set_timeout(uuid, integer), public.report(uuid, bigint, text),
+  public.mark_read(uuid, bigint), public.unread(), public.inbox(), public.public_team(), public.channel_audience(uuid) from public, anon, authenticated;
+grant execute on function public.set_member_place(uuid, text, text, text), public.set_timeout(uuid, integer), public.report(uuid, bigint, text),
+  public.mark_read(uuid, bigint), public.unread(), public.inbox() to authenticated;
+grant execute on function public.public_team() to anon, authenticated;
+grant execute on function public.channel_audience(uuid) to service_role;
+
 -- Opens the direct chat with someone, making it the first time.
 create or replace function public.open_dm(other uuid) returns uuid
 language plpgsql security definer set search_path = '' as $$
@@ -330,6 +570,17 @@ alter table public.messages enable row level security;
 alter table public.reactions enable row level security;
 alter table public.tasks enable row level security;
 alter table public.announcements enable row level security;
+alter table public.channel_members enable row level security;
+alter table public.events enable row level security;
+alter table public.event_going enable row level security;
+alter table public.channel_reads enable row level security;
+alter table public.reports enable row level security;
+revoke all on public.channel_members, public.events, public.event_going, public.channel_reads, public.reports from public, anon, authenticated;
+grant select on public.channel_members, public.events, public.event_going, public.channel_reads, public.reports to authenticated;
+grant insert (channel_id, member_id), delete on public.channel_members to authenticated;
+grant insert (title, details, starts_at, audience), delete on public.events to authenticated;
+grant insert (event_id), delete on public.event_going to authenticated;
+grant update (status), delete on public.reports to authenticated;
 
 -- Start from nothing, then allow only what the portal needs. Logged-out visitors get nothing.
 revoke all on public.profiles, public.channels, public.messages, public.reactions, public.tasks, public.announcements
@@ -338,9 +589,10 @@ grant select on public.profiles, public.channels, public.messages, public.reacti
 grant insert (message_id, emoji), delete on public.reactions to authenticated;
 grant insert (title, details, project, status, assignee_id, due_on), update (title, details, project, status, assignee_id, due_on), delete
   on public.tasks to authenticated;
-grant insert (body), delete on public.announcements to authenticated;
-grant update (display_name, avatar_path, hue, banner, status, bio, twitch) on public.profiles to authenticated;
-grant insert (name, description, emoji, hue), update (name, description, emoji, hue), delete on public.channels to authenticated;
+grant insert (body, audience), delete on public.announcements to authenticated;
+grant update (display_name, avatar_path, hue, banner, status, bio, twitch, public_listing) on public.profiles to authenticated;
+grant insert (name, description, emoji, hue, kind, access, section, announce, max_people, position),
+  update (name, description, emoji, hue, access, section, announce, max_people, position), delete on public.channels to authenticated;
 grant insert (channel_id, body, media_path, media_type, media_width, media_height, reply_to), update (body), delete on public.messages to authenticated;
 
 drop policy if exists "read profiles" on public.profiles;
@@ -355,7 +607,7 @@ create policy "rename self" on public.profiles for update to authenticated
 
 drop policy if exists "read channels" on public.channels;
 create policy "read channels" on public.channels for select to authenticated
-  using ((select private.is_active()) and (dm_a is null or (select auth.uid()) in (dm_a, dm_b)));
+  using (private.may_open((select auth.uid()), id, access, dm_a, dm_b));
 
 drop policy if exists "admins add channels" on public.channels;
 create policy "admins add channels" on public.channels for insert to authenticated
@@ -376,8 +628,8 @@ create policy "read messages" on public.messages for select to authenticated
 drop policy if exists "post as self" on public.messages;
 create policy "post as self" on public.messages for insert to authenticated
   with check (
-    author_id = (select auth.uid()) and (select private.is_active())
-    and channel_id in (select id from public.channels)
+    author_id = (select auth.uid()) and (select private.may_talk())
+    and channel_id in (select id from public.channels where not announce or (select private.is_admin()))
     -- Only files from your own folder can be attached.
     and (media_path is null or split_part(media_path, '/', 1) = (select auth.uid())::text)
   );
@@ -404,24 +656,63 @@ create policy "take back own reactions" on public.reactions for delete to authen
   using (user_id = (select auth.uid()) and (select private.is_active()));
 
 drop policy if exists "read tasks" on public.tasks;
-create policy "read tasks" on public.tasks for select to authenticated using ((select private.is_active()));
+create policy "read tasks" on public.tasks for select to authenticated using ((select private.is_staff()));
 drop policy if exists "add tasks" on public.tasks;
 create policy "add tasks" on public.tasks for insert to authenticated
-  with check (created_by = (select auth.uid()) and (select private.is_active()));
+  with check (created_by = (select auth.uid()) and (select private.is_staff()));
 drop policy if exists "change tasks" on public.tasks;
 create policy "change tasks" on public.tasks for update to authenticated
-  using ((select private.is_active())) with check ((select private.is_active()));
+  using ((select private.is_staff())) with check ((select private.is_staff()));
 drop policy if exists "delete own tasks or as admin" on public.tasks;
 create policy "delete own tasks or as admin" on public.tasks for delete to authenticated
-  using ((created_by = (select auth.uid()) and (select private.is_active())) or (select private.is_admin()));
+  using ((created_by = (select auth.uid()) and (select private.is_staff())) or (select private.is_admin()));
 
 drop policy if exists "read announcements" on public.announcements;
-create policy "read announcements" on public.announcements for select to authenticated using ((select private.is_active()));
+create policy "read announcements" on public.announcements for select to authenticated
+  using ((select private.is_staff()) or (audience = 'everyone' and (select private.is_active())));
 drop policy if exists "admins announce" on public.announcements;
 create policy "admins announce" on public.announcements for insert to authenticated
   with check (author_id = (select auth.uid()) and (select private.is_admin()));
 drop policy if exists "admins delete announcements" on public.announcements;
 create policy "admins delete announcements" on public.announcements for delete to authenticated using ((select private.is_admin()));
+
+drop policy if exists "see who is in a channel" on public.channel_members;
+create policy "see who is in a channel" on public.channel_members for select to authenticated
+  using (channel_id in (select id from public.channels));
+drop policy if exists "admins let people in" on public.channel_members;
+create policy "admins let people in" on public.channel_members for insert to authenticated
+  with check ((select private.is_admin()) and channel_id in (select id from public.channels where dm_a is null));
+drop policy if exists "admins take people out" on public.channel_members;
+create policy "admins take people out" on public.channel_members for delete to authenticated using ((select private.is_admin()));
+
+drop policy if exists "read events" on public.events;
+create policy "read events" on public.events for select to authenticated
+  using ((select private.is_staff()) or (audience = 'everyone' and (select private.is_active())));
+drop policy if exists "staff add events" on public.events;
+create policy "staff add events" on public.events for insert to authenticated
+  with check (created_by = (select auth.uid()) and (select private.is_staff()));
+drop policy if exists "delete own events or as admin" on public.events;
+create policy "delete own events or as admin" on public.events for delete to authenticated
+  using ((created_by = (select auth.uid()) and (select private.is_staff())) or (select private.is_admin()));
+drop policy if exists "see who is going" on public.event_going;
+create policy "see who is going" on public.event_going for select to authenticated using (event_id in (select id from public.events));
+drop policy if exists "say you are going" on public.event_going;
+create policy "say you are going" on public.event_going for insert to authenticated
+  with check (user_id = (select auth.uid()) and event_id in (select id from public.events));
+drop policy if exists "say you are not going" on public.event_going;
+create policy "say you are not going" on public.event_going for delete to authenticated
+  using (user_id = (select auth.uid()) and (select private.is_active()));
+
+drop policy if exists "read own marks" on public.channel_reads;
+create policy "read own marks" on public.channel_reads for select to authenticated using (user_id = (select auth.uid()));
+
+drop policy if exists "admins read reports" on public.reports;
+create policy "admins read reports" on public.reports for select to authenticated using ((select private.is_admin()));
+drop policy if exists "admins close reports" on public.reports;
+create policy "admins close reports" on public.reports for update to authenticated
+  using ((select private.is_admin())) with check ((select private.is_admin()));
+drop policy if exists "admins delete reports" on public.reports;
+create policy "admins delete reports" on public.reports for delete to authenticated using ((select private.is_admin()));
 
 -- ---------- Pictures and videos ----------------------------------------------
 
@@ -464,7 +755,7 @@ grant execute on function public.unused_files() to service_role;
 do $$
 declare t text;
 begin
-  foreach t in array array['profiles', 'channels', 'messages', 'reactions', 'tasks', 'announcements'] loop
+  foreach t in array array['profiles', 'channels', 'messages', 'reactions', 'tasks', 'announcements', 'channel_members', 'events', 'event_going', 'reports'] loop
     if not exists (select 1 from pg_publication_tables
                    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);
@@ -569,7 +860,7 @@ from (values
   ('matter', 'MATTER development', '🧪', 200),
   ('luav', 'LUAV development', '🛡️', 150)
 ) as v (name, description, emoji, hue)
-where not exists (select 1 from public.channels);
+where not exists (select 1 from public.channels where kind = 'text' and dm_a is null);
 
 commit;
 

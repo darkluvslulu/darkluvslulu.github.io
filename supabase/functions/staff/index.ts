@@ -2,7 +2,8 @@
 //  1. Hands an approved member a short-lived pass to join a channel's call.
 //  2. Sends notifications to members' devices, also while the portal is closed.
 //  3. Asks Twitch which members are live, which needs a secret.
-//  4. For admins: takes someone who lost access out of calls, and deletes files nothing uses any more.
+//  4. Asks the call server who is really in which call, for the channels the caller may open.
+//  5. For admins: takes people who lost access out of calls, and deletes files nothing uses any more.
 //
 // Deploy in the Supabase dashboard: Edge Functions -> super-api -> Code. Replace everything in
 // index.ts with this file and deploy. Keep "Verify JWT" OFF: this code checks the member itself,
@@ -23,8 +24,9 @@ const PUBLISHABLE_KEY = 'sb_publishable_vluoz4YPx8-Kiupvwu8LIw_ZA6SQgQP' // publ
 const SITE = 'https://rozegroup.lol'
 
 type Bytes = Uint8Array<ArrayBuffer>
-interface Device { endpoint: string; p256dh: string; auth: string; profiles: { display_name: string } }
-interface Place { name: string; dm_a: string | null; dm_b: string | null }
+interface Device { user_id: string; endpoint: string; p256dh: string; auth: string; profiles: { display_name: string } }
+/** The last two are missing until the database script has been run again. */
+interface Place { id: string; name: string; dm_a: string | null; dm_b: string | null; kind?: string; max_people?: number | null }
 interface Note { title: string; body: string; tag: string; channel: string }
 
 const headers = {
@@ -134,13 +136,20 @@ async function mayAnnounce(sender: string, subject: string, gap: number): Promis
 const mentions = (said: string, name: string) =>
   new RegExp(`@(?:${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}|everyone)(?![\\p{L}\\p{N}_])`, 'iu').test(said)
 
-/** A direct chat reaches only the other person; a channel reaches every other active member. */
+/** Who may open a channel, by the database's own rule. Undefined: the database script hasn't been run again yet. */
+async function audienceOf(channel: string): Promise<Set<string> | undefined> {
+  const answer = await admin('rpc/channel_audience', { method: 'POST', body: JSON.stringify({ channel }) })
+  return answer.status === 404 ? undefined : new Set((await rowsOf<unknown>(answer)).filter(isId))
+}
+
+/** A direct chat reaches only the other person; a channel reaches everyone else who may open it. */
 async function notify(sender: string, place: Place, noteFor: (name: string) => Note, seconds: number): Promise<number> {
   const other = place.dm_a === sender ? place.dm_b : place.dm_a
   if (place.dm_a && !isId(other)) return 0
+  const audience = place.dm_a ? undefined : await audienceOf(place.id)
   const devices = (await rowsOf<Device>(await admin(
-    `push_devices?select=endpoint,p256dh,auth,profiles!inner(active,display_name)&profiles.active=eq.true&user_id=neq.${sender}${place.dm_a ? `&user_id=eq.${other}` : ''}`,
-  ))).filter((d) => isPushService(d.endpoint))
+    `push_devices?select=user_id,endpoint,p256dh,auth,profiles!inner(active,display_name)&profiles.active=eq.true&user_id=neq.${sender}${place.dm_a ? `&user_id=eq.${other}` : ''}`,
+  ))).filter((d) => isPushService(d.endpoint) && (!audience || audience.has(d.user_id)))
   if (devices.length === 0) return 0
 
   const { public_key, private_key } = await signingKey()
@@ -223,21 +232,59 @@ async function callServer(): Promise<CallServer | undefined> {
   return { url, sign: (claims) => jwt('HS256', { iss: apiKey, nbf: now - 10, exp: now + 300, ...claims }, key) }
 }
 
-/** Takes someone out of every call they could be in, and cancels passes they still hold. */
+async function askCallServer(server: CallServer, method: string, video: Record<string, unknown>, body: unknown): Promise<Response> {
+  return fetch(`${server.url.replace(/^ws/, 'http').replace(/\/+$/, '')}/twirp/livekit.RoomService/${method}`, {
+    method: 'POST', signal: AbortSignal.timeout(10_000),
+    headers: { authorization: `Bearer ${await server.sign({ video })}`, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+/** Takes one person out of one call, and cancels a pass they still hold. */
+async function removeFrom(server: CallServer, room: string, member: string): Promise<void> {
+  const answer = await askCallServer(server, 'RemoveParticipant', { roomAdmin: true, room },
+    // Slightly ahead, so that a pass handed out a moment ago is cancelled too.
+    { room, identity: member, revoke_token_ts: Math.floor(Date.now() / 1000) + 30 })
+  // 404: they aren't in that call.
+  if (!answer.ok && answer.status !== 404) throw new Error(String(answer.status))
+}
+
 async function removeFromCalls(server: CallServer, member: string): Promise<boolean> {
   const rooms = await rowsOf<{ id: string }>(await admin(`channels?select=id&or=(dm_a.is.null,dm_a.eq.${member},dm_b.eq.${member})`))
-  const address = `${server.url.replace(/^ws/, 'http').replace(/\/+$/, '')}/twirp/livekit.RoomService/RemoveParticipant`
-  const results = await Promise.allSettled(rooms.map(async ({ id: room }) => {
-    const answer = await fetch(address, {
-      method: 'POST', signal: AbortSignal.timeout(10_000),
-      headers: { authorization: `Bearer ${await server.sign({ video: { roomAdmin: true, room } })}`, 'content-type': 'application/json' },
-      // Slightly ahead, so that a pass handed out a moment ago is cancelled too.
-      body: JSON.stringify({ room, identity: member, revoke_token_ts: Math.floor(Date.now() / 1000) + 30 }),
-    })
-    // 404: they aren't in that call.
-    if (!answer.ok && answer.status !== 404) throw new Error(String(answer.status))
-  }))
+  const results = await Promise.allSettled(rooms.map(({ id }) => removeFrom(server, id, member)))
   return results.every((r) => r.status === 'fulfilled')
+}
+
+/** Who is connected to a call right now. */
+async function inCall(server: CallServer, room: string): Promise<string[]> {
+  const answer = await askCallServer(server, 'ListParticipants', { roomAdmin: true, room }, { room })
+  if (answer.status === 404) return []
+  if (!answer.ok) throw new Error(String(answer.status))
+  const { participants } = (await answer.json()) as { participants?: { identity?: string; state?: string | number }[] }
+  return (participants ?? []).filter((x) => x.state !== 'DISCONNECTED' && x.state !== 3).map((x) => x.identity).filter(isId)
+}
+
+// Many portals ask at once when a call starts, so an answer is shared for a few seconds.
+const lists = new Map<string, { until: number; people: Promise<string[]> }>()
+function peopleIn(server: CallServer, room: string): Promise<string[]> {
+  const known = lists.get(room)
+  if (known && known.until > Date.now()) return known.people
+  const people = inCall(server, room)
+  lists.set(room, { until: Date.now() + 2000, people })
+  people.catch(() => lists.delete(room))
+  return people
+}
+
+/** Every call going on in the given channels: channel id -> the people in it. */
+async function roster(server: CallServer, channels: string[]): Promise<Record<string, string[]>> {
+  if (channels.length === 0) return {}
+  const answer = await askCallServer(server, 'ListRooms', { roomList: true }, { names: channels })
+  if (!answer.ok) throw new Error(String(answer.status))
+  const { rooms } = (await answer.json()) as { rooms?: { name?: string }[] }
+  const wanted = new Set(channels) // never trust the filter alone: names of other calls must not get out
+  const open = (rooms ?? []).map((r) => r.name).filter((n): n is string => n !== undefined && wanted.has(n))
+  const found = await Promise.all(open.map(async (room) => [room, await peopleIn(server, room)] as const))
+  return Object.fromEntries(found.filter(([, people]) => people.length > 0))
 }
 
 // ---------- Files ----------
@@ -268,7 +315,7 @@ Deno.serve(async (req) => {
     if (!who.ok) return reply(401, { error: 'login' })
     const { id: user } = (await who.json()) as { id?: unknown }
     if (!isId(user)) return reply(401, { error: 'login' })
-    const [me] = await read<{ display_name: string; role: string }>(`profiles?select=display_name,role&id=eq.${user}&active=eq.true`)
+    const [me] = await read<{ display_name: string; role: string; muted_until?: string | null }>(`profiles?select=*&id=eq.${user}&active=eq.true`)
     if (!me) return reply(403, { error: 'access' })
 
     if (action === 'push-key') return reply(200, { key: (await signingKey()).public_key })
@@ -283,6 +330,12 @@ Deno.serve(async (req) => {
       return server && !(await removeFromCalls(server, body.member_id)) ? reply(502, { error: 'upstream' }) : reply(200, { removed: true })
     }
 
+    if (action === 'call-roster') {
+      const server = await callServer()
+      if (!server) return reply(503, { error: 'not_configured' })
+      return reply(200, { calls: await roster(server, (await read<{ id: string }>('channels?select=id')).map((c) => c.id)) })
+    }
+
     if (action === 'twitch-live') {
       const members = (await read<{ id: string; twitch: string }>('profiles?select=id,twitch&active=eq.true&twitch=not.is.null'))
         .filter((m) => /^[a-z0-9_]{2,25}$/.test(m.twitch))
@@ -295,11 +348,11 @@ Deno.serve(async (req) => {
     }
 
     // Direct chats have their own action names, so an older copy of this function refuses them
-    // instead of telling everyone.
-    if (action === 'message' || action === 'dm-message') {
+    // instead of telling everyone. The same goes for private channels.
+    if (action === 'message' || action === 'dm-message' || action === 'channel-message') {
       if (!Number.isSafeInteger(body.message_id)) return reply(400, { error: 'message' })
       const [m] = await read<{ channel_id: string; body: string; media_type: string | null; created_at: string; channels: Place }>(
-        `messages?select=channel_id,body,media_type,created_at,channels(name,dm_a,dm_b)&id=eq.${String(body.message_id)}&author_id=eq.${user}`)
+        `messages?select=channel_id,body,media_type,created_at,channels(*)&id=eq.${String(body.message_id)}&author_id=eq.${user}`)
       // Only the author, and only for a new message.
       if (!m || Date.now() - Date.parse(m.created_at) > 5 * 60_000) return reply(403, { error: 'access' })
       if (!(await mayAnnounce(user, `message:${String(body.message_id)}`, 24 * 3600))) return reply(200, { sent: 0 })
@@ -313,10 +366,20 @@ Deno.serve(async (req) => {
     }
 
     if (!isId(body.channel_id)) return reply(400, { error: 'channel' })
-    const [channel] = await read<Place>(`channels?select=name,dm_a,dm_b&id=eq.${body.channel_id}`)
+    const [channel] = await read<Place>(`channels?select=*&id=eq.${body.channel_id}`)
     if (!channel) return reply(403, { error: 'access' })
 
-    if (action === 'call-started' || action === 'dm-call') {
+    // After an admin changed who may open a channel: whoever no longer may leaves its call too.
+    if (action === 'check-call') {
+      if (me.role !== 'admin' || channel.dm_a) return reply(403, { error: 'access' })
+      const [server, audience] = [await callServer(), await audienceOf(channel.id)]
+      if (!server || !audience) return reply(503, { error: 'not_configured' })
+      const out = (await inCall(server, channel.id)).filter((member) => !audience.has(member))
+      await Promise.all(out.map((member) => removeFrom(server, channel.id, member)))
+      return reply(200, { removed: out.length })
+    }
+
+    if (action === 'call-started' || action === 'dm-call' || action === 'channel-call') {
       const channelId = body.channel_id
       const tag = `call-${channelId}`
       if (!(await mayAnnounce(user, tag, 60))) return reply(200, { sent: 0 })
@@ -327,9 +390,14 @@ Deno.serve(async (req) => {
     if (action !== 'call-pass') return reply(400, { error: 'action' })
     const server = await callServer()
     if (!server) return reply(503, { error: 'not_configured' })
+    if (channel.max_people) {
+      const people = await inCall(server, channel.id)
+      if (!people.includes(user) && people.length >= channel.max_people) return reply(409, { error: 'full' })
+    }
+    const paused = me.muted_until != null && Date.parse(me.muted_until) > Date.now()
     // Only random ids are sent to LiveKit, never names or emails.
-    const token = await server.sign({ sub: user, video: { room: body.channel_id, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: false } })
-    return reply(200, { url: server.url, token })
+    const token = await server.sign({ sub: user, video: { room: body.channel_id, roomJoin: true, canPublish: !paused, canSubscribe: true, canPublishData: false } })
+    return reply(200, { url: server.url, token, paused })
   } catch (e) {
     if (e instanceof Unconfigured) return reply(503, { error: 'not_configured' })
     return reply(502, { error: 'upstream' })
