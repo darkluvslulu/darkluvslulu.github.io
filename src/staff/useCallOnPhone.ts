@@ -10,24 +10,15 @@ const KEY = 'roze-iphone-tip'
  * Keeps a call going on phones as far as a website can.
  *
  * iPhones play a call in the background only while the page has the microphone open (WebKit's
- * shouldOverrideBackgroundPlaybackRestriction). Home Screen apps lose the microphone as soon as they
- * are left (WebKit bugs 236509 and 239602), so for those the only answer is to use the browser.
+ * shouldOverrideBackgroundPlaybackRestriction). Muting leaves it open, so it only has to be turned on
+ * once. Home Screen apps lose the microphone as soon as they are left (WebKit bugs 236509 and 239602),
+ * so for those the only answer is to use the browser.
  */
 export function useCallOnPhone(room: Room | undefined) {
   const [dismissed, setDismissed] = useState(() => {
     try { return localStorage.getItem(KEY) !== null } catch { return false }
   })
-  const micOn = room?.localParticipant.isMicrophoneEnabled ?? false
-  const mic = room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.mediaStreamTrack
-
-  // A muted call keeps an open copy of the microphone track. It isn't connected to anything, so
-  // nothing is sent or recorded; it only stops the iPhone from treating the call as finished.
-  useEffect(() => {
-    if (!apple || micOn || mic?.readyState !== 'live') return
-    const copy = mic.clone()
-    copy.enabled = true
-    return () => copy.stop()
-  }, [micOn, mic])
+  const mic = room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track
 
   // The screen locking by itself has the same effect as leaving, so keep it on during a call.
   const inCall = room !== undefined
