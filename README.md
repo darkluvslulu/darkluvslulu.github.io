@@ -118,4 +118,5 @@ open; Home Screen apps are cut off by iOS (WebKit bugs 236509 and 239602). See `
 1. `npx wrangler login` once, to connect this computer to the Cloudflare account.
 2. `npm run deploy` lints, builds and publishes. Add `-- --dry-run` to stop before publishing.
 
-Until `rozegroup.lol` points to Cloudflare, GitHub Pages (`.github/workflows/deploy.yml`) still serves the live domain.
+A route in `wrangler.jsonc` answers `rozegroup.lol` from Cloudflare. GitHub Pages stays on underneath: it redirects `www`
+and is the fallback if the route is removed. Pushing to `main` does not update the live site; `npm run deploy` does.
