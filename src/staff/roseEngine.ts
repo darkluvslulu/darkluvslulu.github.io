@@ -312,10 +312,19 @@ export class Rose {
     gl.viewport(0, 0, canvas.width, canvas.height)
     this.begin()
     this.petals(false)
+    // Before the dust, and multiplied by itself: only what is lit gives off light, never the dark petals.
+    const glow = this.halo.getContext('2d'), { width, height: tall } = this.halo
+    if (glow) {
+      glow.globalCompositeOperation = 'copy'
+      glow.drawImage(canvas, 0, 0, width, tall)
+      glow.globalCompositeOperation = 'multiply'
+      glow.drawImage(canvas, 0, 0, width, tall)
+      glow.drawImage(canvas, 0, 0, width, tall)
+      glow.globalCompositeOperation = 'destination-over'
+      glow.fillStyle = '#000'
+      glow.fillRect(0, 0, width, tall)
+    }
     this.drawDust(red)
-    const glow = this.halo.getContext('2d')
-    glow?.clearRect(0, 0, this.halo.width, this.halo.height)
-    glow?.drawImage(canvas, 0, 0, this.halo.width, this.halo.height)
   }
 
   private begin() {
