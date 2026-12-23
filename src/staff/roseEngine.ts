@@ -97,8 +97,6 @@ type Place = { id: string | undefined; colour: Rgb; grown: number; glow: number;
 
 export class Rose {
   readonly canvas = document.createElement('canvas')
-  /** A tiny blurred copy behind it: the light it gives off. */
-  readonly halo = document.createElement('canvas')
   private readonly gl: WebGL2RenderingContext
   private readonly shape: ReturnType<typeof program>
   private readonly dust: ReturnType<typeof program>
@@ -128,8 +126,6 @@ export class Rose {
     const gl = this.canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: 'low-power' })
     if (!gl) throw new Error('No WebGL')
     this.gl = gl
-    this.halo.width = 96
-    this.halo.height = 64
     this.shape = program(gl, VERTEX, FRAGMENT)
     this.dust = program(gl, DUST_VERTEX, DUST_FRAGMENT)
     const points: number[] = [], corners: number[] = []
@@ -223,7 +219,6 @@ export class Rose {
     this.pause()
     this.gl.getExtension('WEBGL_lose_context')?.loseContext()
     this.canvas.remove()
-    this.halo.remove()
   }
 
   private move(dt: number) {
@@ -312,18 +307,6 @@ export class Rose {
     gl.viewport(0, 0, canvas.width, canvas.height)
     this.begin()
     this.petals(false)
-    // Before the dust, and multiplied by itself: only what is lit gives off light, never the dark petals.
-    const glow = this.halo.getContext('2d'), { width, height: tall } = this.halo
-    if (glow) {
-      glow.globalCompositeOperation = 'copy'
-      glow.drawImage(canvas, 0, 0, width, tall)
-      glow.globalCompositeOperation = 'multiply'
-      glow.drawImage(canvas, 0, 0, width, tall)
-      glow.drawImage(canvas, 0, 0, width, tall)
-      glow.globalCompositeOperation = 'destination-over'
-      glow.fillStyle = '#000'
-      glow.fillRect(0, 0, width, tall)
-    }
     this.drawDust(red)
   }
 

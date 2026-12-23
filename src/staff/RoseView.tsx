@@ -24,8 +24,7 @@ export default function RoseView({ members, online, locked }: { members: Profile
     }
     rose.current = made
     made.canvas.className = 'absolute inset-0 size-full'
-    made.halo.className = 'absolute inset-0 size-full opacity-80 mix-blend-screen blur-xl'
-    el.prepend(made.halo, made.canvas)
+    el.prepend(made.canvas)
     made.canvas.addEventListener('webglcontextlost', () => { made.pause(); if (rose.current === made) setFailed(true) })
     let near = true
     const run = () => { if (near && document.visibilityState === 'visible') made.play(); else made.pause() }
