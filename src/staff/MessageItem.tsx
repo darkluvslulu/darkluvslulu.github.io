@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react'
-import { CornerUpLeft, Ellipsis, Pencil, Pin, PinOff, SmilePlus, Trash2 } from 'lucide-react'
+import { CornerUpLeft, Ellipsis, Flag, Pencil, Pin, PinOff, SmilePlus, Trash2 } from 'lucide-react'
 import { Avatar } from './Avatar'
 import { Attachment } from './Attachment'
 import { MessageBody } from './MessageBody'
@@ -26,13 +26,14 @@ interface Props {
   onEdited: (m: Message) => void
   onDeleted: () => void
   onError: (e: string) => void
+  onReport?: (() => void) | undefined
 }
 
 const time = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' })
 const day = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 const action = 'min-h-8 text-xs text-fg-muted hover:text-fg'
 
-export function MessageItem({ message, previous, people, me, parent, reactions, flash, fresh, canDelete, onReply, onJump, onReact, onEdited, onDeleted, onError }: Props) {
+export function MessageItem({ message, previous, people, me, parent, reactions, flash, fresh, canDelete, onReply, onJump, onReact, onEdited, onDeleted, onError, onReport }: Props) {
   const showProfile = useProfileCard()
   const [draft, setDraft] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -93,7 +94,7 @@ export function MessageItem({ message, previous, people, me, parent, reactions, 
   return (
     <li id={`message-${message.id}`} className={fresh ? 'message-in' : undefined}>
       {newDay && <p className="my-6 text-center text-xs text-fg-muted first:mt-0">{day.format(at)}</p>}
-      <div className={`group relative flex gap-3 rounded-lg px-3 py-1 hover:bg-bg-2 ${flash ? 'bg-accent/15' : ''} ${grouped ? '' : 'mt-3'}`}>
+      <div className={`group relative flex gap-3 rounded-lg px-3 py-0.5 hover:bg-bg-2 ${flash ? 'bg-accent/15' : ''} ${grouped ? '' : 'mt-3'}`}>
         {grouped ? <span className="w-9 shrink-0" /> : profile
           // The name beside it is the same button for keyboards and screen readers.
           ? <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => showProfile(profile.id)} className="mt-0.5 self-start rounded-full"><Avatar profile={profile} className="size-9 text-sm" /></button>
@@ -120,7 +121,7 @@ export function MessageItem({ message, previous, people, me, parent, reactions, 
             <Attachment path={message.media_path} type={message.media_type} width={message.media_width} height={message.media_height} author={author} />
           )}
           {draft === undefined ? (message.body || message.edited_at) && (
-            <div className="text-[0.9375rem] leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap">
+            <div className="text-[0.9375rem] leading-normal [overflow-wrap:anywhere] whitespace-pre-wrap">
               <MessageBody text={message.body} names={names} me={me.display_name} />
               {message.edited_at && <span className="ml-2 text-xs text-fg-muted">(edited)</span>}
             </div>
@@ -153,7 +154,7 @@ export function MessageItem({ message, previous, people, me, parent, reactions, 
           <>
             {/* Touch screens have no hover, so there the tools open with a button. */}
             <button type="button" aria-label="Message options" aria-expanded={tools} onClick={() => { setTools(!tools); setPicking(false) }} className="-mr-2 grid size-10 shrink-0 place-items-center self-start text-fg-muted pointer-fine:hidden"><Ellipsis {...icon} /></button>
-            <div className={`absolute -top-5 right-3 z-1 rounded-xl border border-line bg-surface p-0.5 shadow-card pointer-coarse:right-11 ${tools || picking ? '' : 'pointer-coarse:hidden pointer-fine:pointer-events-none pointer-fine:opacity-0 pointer-fine:group-focus-within:pointer-events-auto pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:pointer-events-auto pointer-fine:group-hover:opacity-100'}`}>
+            <div className={`absolute -top-5 right-3 z-1 rounded-lg border border-edge bg-surface p-0.5 pointer-coarse:right-11 ${tools || picking ? '' : 'pointer-coarse:hidden pointer-fine:pointer-events-none pointer-fine:opacity-0 pointer-fine:group-focus-within:pointer-events-auto pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:pointer-events-auto pointer-fine:group-hover:opacity-100'}`}>
               {picking ? (
                 <div className="grid grid-cols-4 sm:flex">
                   {EMOJI.map((e) => <button key={e} type="button" autoFocus={e === EMOJI[0]} aria-label={`React with ${e}`} onClick={done(() => onReact(e))} onKeyDown={(k) => { if (k.key === 'Escape') setPicking(false) }} className="grid size-10 place-items-center rounded-lg text-lg hover:bg-line pointer-fine:size-8">{e}</button>)}
@@ -164,6 +165,7 @@ export function MessageItem({ message, previous, people, me, parent, reactions, 
                   {tool('Reply', <CornerUpLeft {...icon} />, done(onReply))}
                   {tool(message.pinned_at ? 'Unpin' : 'Pin', message.pinned_at ? <PinOff {...icon} /> : <Pin {...icon} />, done(() => void pin()))}
                   {mine && tool('Edit', <Pencil {...icon} />, done(() => setDraft(message.body)))}
+                  {!mine && onReport && tool('Report', <Flag {...icon} />, done(onReport))}
                   {canDelete && tool('Delete', <Trash2 {...icon} />, done(() => void remove()))}
                 </div>
               )}

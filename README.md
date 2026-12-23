@@ -3,7 +3,7 @@
 *A different way forward.*
 
 Static corporate website for ROZE Group and its ventures (TEMPO, MATTER, LUAV, SORA, FAULTLINE, LUMORA).
-React + TypeScript + Vite + Tailwind CSS v4 + React Router + Framer Motion, deployed to GitHub Pages.
+React + TypeScript + Vite + Tailwind CSS v4 + React Router + Framer Motion, served by Cloudflare, with GitHub Pages as a fallback.
 No backend, database or paid hosting.
 
 ## Local development
@@ -77,7 +77,7 @@ claims a message was sent. No official ROZE email address is included in this re
 
 ## Staff portal (`/staff`)
 
-Besides channels, the portal has direct messages, replies, reactions, @mentions, pins, search, a task board, announcements and calls. Direct messages are limited to their two members by the database rules, but anyone with access to the Supabase dashboard can read them. After changing `supabase/setup.sql` or `supabase/functions/staff/index.ts`, run or deploy them again in Supabase by hand.
+Everything about staff, members and calls is behind this login; the public site shows and links none of it beyond **Sign in**. Besides text and voice channels (open to everyone, staff, chosen people or admins, enforced by the database rules), the portal has a directory, events, reports, saved notifications, direct messages, replies, reactions, @mentions, pins, search, a task board, announcements and calls. Direct messages are limited to their two members by the database rules, but anyone with access to the Supabase dashboard can read them. After changing `supabase/setup.sql` or `supabase/functions/staff/index.ts`, run or deploy them again in Supabase by hand.
 
 Login and chat with admin approval, backed by Supabase. The page is static; the database rules in
 `supabase/setup.sql` decide who can read and write. The URL and publishable key in

@@ -86,6 +86,8 @@
 @layer base {
   html {
     color-scheme: dark;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-edge) transparent;
     background: var(--color-bg);
     -webkit-text-size-adjust: 100%;
     scroll-padding-top: 5rem;
@@ -157,6 +159,8 @@
 .pop-in { animation: grow 0.2s var(--ease-out-soft) backwards; }
 .reaction-pop { display: inline-block; animation: pop 0.35s var(--ease-out-soft) backwards; }
 @media (width < 48rem) { .staff-menu { animation: slide 0.3s var(--ease-out-soft) backwards; } }
+@media (width < 80rem) { .rail-in { animation: slide-back 0.25s var(--ease-out-soft) backwards; } }
+@keyframes slide-back { from { opacity: 0; transform: translateX(24px); } }
 @keyframes appear { from { opacity: 0; } }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 @keyframes grow { from { opacity: 0; transform: scale(0.96); } }

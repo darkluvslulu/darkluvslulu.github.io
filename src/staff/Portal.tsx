@@ -42,7 +42,7 @@ export default function Portal() {
   }, [])
 
   if (session === undefined || (finishing && !session)) return <Card title="Staff"><p role="status" className="text-sm text-fg-muted">Loading…</p></Card>
-  if (!session) return <Card title="Staff login"><LoginForm initialError={googleError} /></Card>
+  if (!session) return <Card title="Sign in"><LoginForm initialError={googleError} /></Card>
   if (needsPassword) {
     return <Card title="Choose a password"><PasswordForm askCurrent={false} onDone={() => setNeedsPassword(false)} /></Card>
   }

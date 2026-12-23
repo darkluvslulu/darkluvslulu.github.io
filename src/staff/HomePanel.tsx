@@ -1,98 +1,158 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { Phone } from 'lucide-react'
 import { buttonClass } from '../lib/button'
 import { Avatar } from './Avatar'
+import { Faces } from './CallsPanel'
+import { ConnectionMeter } from './ConnectionMeter'
+import { EventRow } from './EventsPanel'
+import { NoteList } from './InboxPanel'
 import { MessageBody } from './MessageBody'
-import { explain, supabase, type Announcement, type Profile } from './client'
-import { dueText, greeting } from './text'
-import { useProfileCard } from './looks'
+import { channelLabel, explain, preview, roleName, supabase, type Announcement, type Channel, type Message, type Note, type Profile } from './client'
+import { ago, dueText, greeting } from './text'
 import type { Stream } from './live'
-import { LiveBadge, StreamCard } from './LiveParts'
+import { StreamCard } from './LiveParts'
+import { ErrorNote, linkButton, quietButton, selectClass } from './ui'
+import type { Events } from './useEvents'
 import type { Tasks } from './useTasks'
+import type { Page } from './views'
 
 interface Props {
   me: Profile
-  profiles: Profile[]
+  channels: Channel[]
+  people: ReadonlyMap<string, Profile>
   online: ReadonlySet<string>
-  calls: { id: string; label: string; members: string[]; joined: boolean }[]
+  calls: ReadonlyMap<string, string[]>
+  current: string | undefined
+  notes: Note[]
   streams: ReadonlyMap<string, Stream>
   /** Why the Twitch check can't run, as an HTTP status. */
   twitchProblem: number | undefined
   store: Tasks
-  onJoin: (channelId: string) => void
-  onTasks: () => void
+  events: Events
+  onJoin: (c: Channel) => void
+  onOpen: (channelId: string, message?: number) => void
+  onPage: (page: Page) => void
 }
 
 const when = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
 
-export function HomePanel({ me, profiles, online, calls, streams, twitchProblem, store, onJoin, onTasks }: Props) {
-  const showProfile = useProfileCard()
-  const people = new Map(profiles.map((p) => [p.id, p]))
-  const here = profiles.filter((p) => p.active && online.has(p.id) && p.id !== me.id)
+export function HomePanel({ me, channels, people, online, calls, current, notes, streams, twitchProblem, store, events, onJoin, onOpen, onPage }: Props) {
+  const staff = me.role !== 'member'
+  const active = channels.filter((c) => calls.has(c.id))
+  const waiting = notes.filter((n) => !n.seen)
+  const here = [...online].filter((id) => people.get(id)?.active).length
   const todo = (store.tasks ?? []).filter((t) => t.assignee_id === me.id && t.status !== 'done')
     .sort((a, b) => (a.due_on ?? '9999').localeCompare(b.due_on ?? '9999'))
+  const label = (c: Channel) => (c.kind === 'voice' ? c.name : channelLabel(c, me.id, people))
 
   return (
-    <div className="flex-1 overflow-y-auto px-4 py-8 md:px-10 md:py-12">
-      <div className="relative mx-auto max-w-5xl">
-        <img src={`${import.meta.env.BASE_URL}brand/rose.webp`} alt="" className="pointer-events-none absolute -top-10 right-0 hidden h-44 w-auto opacity-25 md:block" />
-        <h2 className="text-3xl md:text-4xl">{greeting()}, {me.display_name}.</h2>
-        <div className="mt-8 grid gap-4 md:mt-10 md:grid-cols-2">
-          {calls.map((c) => (
-            <div key={c.id} className="flex items-center gap-4 rounded-2xl border border-accent-2 bg-accent/10 p-5 md:col-span-2">
-              <Phone aria-hidden="true" className="size-5 shrink-0 text-accent" strokeWidth={1.75} />
-              <p className="min-w-0 flex-1 text-sm"><span className="font-medium">Call in {c.label}</span><span className="block truncate text-fg-muted">{c.members.map((id) => people.get(id)?.display_name ?? 'Member').join(', ')}</span></p>
-              {c.joined ? <span className="text-sm text-fg-muted">You’re in it</span> : <button type="button" onClick={() => onJoin(c.id)} className={buttonClass()}>Join</button>}
-            </div>
-          ))}
-          {[...streams.values()].map((s) => {
-            const profile = people.get(s.member)
-            return profile && <StreamCard key={s.id + s.member} stream={s} profile={profile} wide={streams.size === 1} />
-          })}
-          {twitchProblem && me.role === 'admin' && (
-            <p className="text-sm text-fg-muted md:col-span-2">LIVE badges aren’t running yet: {twitchProblem === 503 ? 'the Twitch client ID or secret in Supabase is missing or was refused.' : 'the super-api function in Supabase needs its latest code.'} Only admins see this.</p>
-          )}
-          <Announcements me={me} people={people} />
-          <Card title="Your tasks" extra={<button type="button" onClick={onTasks} className="min-h-11 text-sm text-accent hover:text-fg">Open board</button>}>
-            {todo.length === 0 && <p className="text-sm text-fg-muted">{store.error || (store.tasks ? 'Nothing assigned to you right now.' : 'Loading…')}</p>}
-            <ul className="divide-y divide-line">
-              {todo.slice(0, 6).map((t) => {
-                const due = t.due_on ? dueText(t.due_on) : undefined
-                return (
-                  <li key={t.id} className="flex min-h-11 items-center gap-3 py-1 text-sm">
-                    <input type="checkbox" checked={false} aria-label={`Mark “${t.title}” done`} onChange={() => void store.change(t.id, { status: 'done' })} className="size-5 shrink-0 accent-accent" />
-                    <span className="min-w-0 flex-1 truncate">{t.title}</span>
-                    {due && <span className={`shrink-0 text-xs ${due.late ? 'text-[#f0a3ab]' : 'text-fg-muted'}`}>{due.late && 'Late · '}{due.text}</span>}
-                  </li>
-                )
-              })}
-            </ul>
-            {todo.length > 6 && <p className="pt-2 text-xs text-fg-muted">and {todo.length - 6} more</p>}
-          </Card>
-          <Card title={`Online now${here.length ? ` · ${here.length}` : ''}`}>
-            {here.length === 0 && <p className="text-sm text-fg-muted">Just you at the moment.</p>}
-            <ul className="space-y-1">
-              {here.map((p) => (
-                <li key={p.id}>
-                  <button type="button" onClick={() => showProfile(p.id)} className="-mx-2 flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-left text-sm hover:bg-surface">
-                    <Avatar profile={p} online className="size-8 text-xs" /><span className="min-w-0 flex-1 truncate">{p.display_name}</span><LiveBadge member={p.id} /><span className="max-w-[50%] truncate text-xs text-fg-muted">{p.status}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </Card>
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="mx-auto max-w-6xl px-4 py-7 md:px-8 md:py-10">
+        <h2 className="text-2xl md:text-3xl">{greeting()}, {me.display_name}.</h2>
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-fg-muted">
+          <span>{[me.title || roleName(me), me.department].filter(Boolean).join(', ')}</span>
+          <span>{here} online</span>
+          <span className="-ml-2"><ConnectionMeter place="top-full left-0 mt-1 max-sm:left-auto max-sm:right-0" /></span>
         </div>
+
+        {active.length > 0 && (
+          <ul className="mt-7 divide-y divide-edge rounded-card border border-edge bg-bg-2 px-4 md:px-5">
+            {active.map((c) => (
+              <li key={c.id} className="flex items-center gap-4 py-3">
+                <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-accent" />
+                <p className="min-w-0 flex-1 text-sm"><span className="font-medium">{label(c)}</span><span className="block truncate text-fg-muted">{calls.get(c.id)?.map((id) => people.get(id)?.display_name ?? 'Member').join(', ')}</span></p>
+                <Faces ids={calls.get(c.id) ?? []} people={people} />
+                {current === c.id ? <span className="text-sm text-accent">You’re in</span> : <button type="button" onClick={() => onJoin(c)} className={`${buttonClass()} !px-4`}>Join<span className="sr-only"> {label(c)}</span></button>}
+              </li>
+            ))}
+          </ul>
+        )}
+        {(streams.size > 0 || (twitchProblem && me.role === 'admin')) && (
+          <div className="mt-7 grid gap-4 md:grid-cols-2">
+            {[...streams.values()].map((s) => {
+              const profile = people.get(s.member)
+              return profile && <StreamCard key={s.id + s.member} stream={s} profile={profile} wide={streams.size === 1} />
+            })}
+            {twitchProblem && me.role === 'admin' && (
+              <p className="text-sm text-fg-muted md:col-span-2">LIVE badges aren’t running yet: {twitchProblem === 503 ? 'the Twitch client ID or secret in Supabase is missing or was refused.' : 'the super-api function in Supabase needs its latest code.'} Only admins see this.</p>
+            )}
+          </div>
+        )}
+
+        <div className="mt-10 grid gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+          <div className="space-y-10">
+            <Announcements me={me} people={people} />
+            <Recent me={me} channels={channels} people={people} onOpen={onOpen} />
+          </div>
+          <div className="space-y-10">
+            <Block title="For you" action={<button type="button" onClick={() => onPage('inbox')} className={linkButton}>See all</button>}>
+              {waiting.length === 0 ? <p className="text-sm text-fg-muted">Nothing new.</p> : <NoteList notes={waiting.slice(0, 4)} me={me} channels={channels} people={people} onOpen={(n) => onOpen(n.channel_id, n.id)} />}
+            </Block>
+            <Block title="Coming up" action={<button type="button" onClick={() => onPage('events')} className={linkButton}>All events</button>}>
+              {!events.events?.length && <p className="text-sm text-fg-muted">{events.error || 'Nothing planned yet.'}</p>}
+              <ul className="-my-3 divide-y divide-line">{events.events?.slice(0, 2).map((e) => <EventRow key={e.id} event={e} store={events} me={me} people={people} />)}</ul>
+            </Block>
+            {staff && (
+              <Block title="Your tasks" action={<button type="button" onClick={() => onPage('tasks')} className={linkButton}>Open board</button>}>
+                {todo.length === 0 && <p className="text-sm text-fg-muted">{store.error || (store.tasks ? 'Nothing assigned to you right now.' : 'Loading…')}</p>}
+                <ul>
+                  {todo.slice(0, 5).map((t) => {
+                    const due = t.due_on ? dueText(t.due_on) : undefined
+                    return (
+                      <li key={t.id} className="flex min-h-11 items-center gap-3 text-sm">
+                        <input type="checkbox" checked={false} aria-label={`Mark “${t.title}” done`} onChange={() => void store.change(t.id, { status: 'done' })} className="size-5 shrink-0 accent-accent" />
+                        <span className="min-w-0 flex-1 truncate">{t.title}</span>
+                        {due && <span className={`shrink-0 text-xs ${due.late ? 'text-[#f0a3ab]' : 'text-fg-muted'}`}>{due.late && 'Late · '}{due.text}</span>}
+                      </li>
+                    )
+                  })}
+                </ul>
+                {todo.length > 5 && <p className="pt-1 text-xs text-fg-muted">and {todo.length - 5} more</p>}
+              </Block>
+            )}
+          </div>
+        </div>
+        <button type="button" onClick={() => onPage('guidelines')} className={`${quietButton} mt-12`}>Community guidelines</button>
       </div>
     </div>
   )
 }
 
-function Card({ title, extra, wide, children }: { title: string; extra?: ReactNode; wide?: boolean; children: ReactNode }) {
+function Block({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <section className={`relative rounded-2xl border border-line bg-bg-2 p-5 md:p-6 ${wide ? 'md:col-span-2' : ''}`}>
-      <div className="mb-3 flex min-h-11 items-center justify-between"><h3 className="text-base">{title}</h3>{extra}</div>
-      {children}
+    <section>
+      <div className="mb-2 flex min-h-11 items-center justify-between gap-4 border-b border-line md:min-h-10"><h3 className="text-base">{title}</h3>{action}</div>
+      <div className="pt-2">{children}</div>
     </section>
+  )
+}
+
+/** The newest message of each channel this member can open. */
+function Recent({ me, channels, people, onOpen }: { me: Profile; channels: Channel[]; people: ReadonlyMap<string, Profile>; onOpen: (channelId: string) => void }) {
+  const [messages, setMessages] = useState<Message[]>()
+  useEffect(() => {
+    let live = true
+    void supabase.from('messages').select('*').order('id', { ascending: false }).limit(80).then(({ data }) => { if (live) setMessages(data ?? []) })
+    return () => { live = false }
+  }, [])
+  const newest = messages?.filter((m, i) => messages.findIndex((x) => x.channel_id === m.channel_id) === i).slice(0, 6)
+  return (
+    <Block title="Recent conversations">
+      {newest?.length === 0 && <p className="text-sm text-fg-muted">No messages yet. Pick a channel and say hello.</p>}
+      <ul className="-mx-3">
+        {newest?.map((m) => {
+          const c = channels.find((x) => x.id === m.channel_id)
+          return c && (
+            <li key={m.id}>
+              <button type="button" onClick={() => onOpen(c.id)} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-surface">
+                <Avatar profile={people.get(m.author_id ?? '')} className="size-9 text-sm" />
+                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{channelLabel(c, me.id, people)}</span><span className="block truncate text-sm text-fg-muted">{!c.dm_a && `${(m.author_id && people.get(m.author_id)?.display_name) ?? 'Former member'}: `}{preview(m)}</span></span>
+                <span className="shrink-0 text-xs text-fg-muted">{ago(m.created_at)}</span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </Block>
   )
 }
 
@@ -101,9 +161,10 @@ function Announcements({ me, people }: { me: Profile; people: ReadonlyMap<string
   const [error, setError] = useState('')
   const [writing, setWriting] = useState(false)
   const isAdmin = me.role === 'admin'
+  const modern = me.tier !== undefined
 
   const load = useCallback(async () => {
-    const { data, error: failed } = await supabase.from('announcements').select('*').order('created_at', { ascending: false }).limit(5)
+    const { data, error: failed } = await supabase.from('announcements').select('*').order('created_at', { ascending: false }).limit(4)
     setError(failed ? explain(failed) : '')
     if (data) setList(data)
   }, [])
@@ -118,9 +179,10 @@ function Announcements({ me, people }: { me: Profile; people: ReadonlyMap<string
 
   const publish = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    const body = String(new FormData(e.currentTarget).get('announcement')).trim()
+    const form = new FormData(e.currentTarget)
+    const body = String(form.get('announcement')).trim()
     if (!body) return
-    const { error: failed } = await supabase.from('announcements').insert({ body })
+    const { error: failed } = await supabase.from('announcements').insert({ body, ...(modern && { audience: form.get('audience') === 'everyone' ? 'everyone' as const : 'staff' as const }) })
     if (failed) return setError(explain(failed))
     setWriting(false)
     await load()
@@ -133,25 +195,28 @@ function Announcements({ me, people }: { me: Profile; people: ReadonlyMap<string
   }
 
   return (
-    <Card wide title="Announcements" extra={isAdmin && !writing && <button type="button" onClick={() => setWriting(true)} className="min-h-11 text-sm text-accent hover:text-fg">Write one</button>}>
-      {error && <p role="alert" className="mb-3 text-sm text-[#e8b4b4]">{error}</p>}
+    <Block title="Announcements" action={isAdmin && !writing && <button type="button" onClick={() => setWriting(true)} className={linkButton}>Write one</button>}>
+      <ErrorNote className="mb-3">{error}</ErrorNote>
       {writing && (
-        <form onSubmit={(e) => void publish(e)} className="mb-5">
-          <textarea name="announcement" aria-label="Announcement" autoFocus required maxLength={2000} rows={3} className="block w-full resize-y rounded-xl border border-line bg-bg p-3 text-base focus:border-accent focus-visible:outline-none" />
-          <div className="mt-3 flex gap-4"><button type="submit" className={buttonClass()}>Post</button><button type="button" onClick={() => setWriting(false)} className="min-h-11 text-sm text-fg-muted hover:text-fg">Cancel</button></div>
+        <form onSubmit={(e) => void publish(e)} className="mb-6">
+          <textarea name="announcement" aria-label="Announcement" autoFocus required maxLength={2000} rows={3} className="block w-full resize-y rounded-control border border-edge bg-bg-2 p-3 text-base focus:border-accent focus-visible:outline-none" />
+          <div className="mt-3 flex flex-wrap items-center gap-4">
+            {modern && <select name="audience" aria-label="Who can see it" className={`${selectClass} !w-auto`}><option value="staff">Staff only</option><option value="everyone">Everyone</option></select>}
+            <button type="submit" className={buttonClass()}>Post</button><button type="button" onClick={() => setWriting(false)} className={quietButton}>Cancel</button>
+          </div>
         </form>
       )}
       {list?.length === 0 && !writing && <p className="text-sm text-fg-muted">No announcements yet.</p>}
-      <ul className="divide-y divide-line">
+      <ul className="space-y-6">
         {list?.map((a) => (
-          <li key={a.id} className="py-4 first:pt-0 last:pb-0">
+          <li key={a.id}>
             <div className="text-[0.9375rem] leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap"><MessageBody text={a.body} names={[]} me={me.display_name} /></div>
-            <p className="mt-2 flex items-center gap-3 text-xs text-fg-muted">{(a.author_id && people.get(a.author_id)?.display_name) ?? 'Former member'} · {when.format(new Date(a.created_at))}
+            <p className="mt-1.5 flex flex-wrap items-center gap-x-3 text-xs text-fg-muted">{(a.author_id && people.get(a.author_id)?.display_name) ?? 'Former member'}, {when.format(new Date(a.created_at))}{modern && isAdmin && <span>{a.audience === 'everyone' ? 'Everyone' : 'Staff only'}</span>}
               {isAdmin && <button type="button" onClick={() => void remove(a.id)} className="min-h-8 hover:text-fg">Delete</button>}
             </p>
           </li>
         ))}
       </ul>
-    </Card>
+    </Block>
   )
 }

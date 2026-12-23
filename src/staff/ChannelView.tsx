@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
 import { ArrowUp, ChevronDown, Paperclip, Pin, X } from 'lucide-react'
-import { explain, preview, supabase, type Channel, type Message, type Profile, type Reaction } from './client'
-import { askBackend } from './backendFunction'
+import { explain, isPaused, preview, supabase, type Channel, type Message, type Profile, type Reaction } from './client'
+import { tellOthers } from './backendFunction'
 import { ACCEPT, problemWith, removeFiles, upload, type Media } from './media'
 import { MessageItem } from './MessageItem'
 import { MentionBox } from './MentionBox'
@@ -22,7 +22,7 @@ function merge(current: Message[], incoming: Message[]): Message[] {
   return [...byId.values()].sort((a, b) => a.id - b.id)
 }
 
-export function ChannelView({ channel, label, me, profiles, target }: { channel: Channel; label: string; me: Profile; profiles: Profile[]; target: Target | undefined }) {
+export function ChannelView({ channel, label, me, profiles, target, onSeen, onReport }: { channel: Channel; label: string; me: Profile; profiles: Profile[]; target: Target | undefined; onSeen: (channel: string, upto: number) => void; onReport?: ((m: Message) => void) | undefined }) {
   const [messages, setMessages] = useState<Message[]>()
   const [hasOlder, setHasOlder] = useState(false)
   const draftKey = `${me.id}/${channel.id}`
@@ -167,6 +167,17 @@ export function ChannelView({ channel, label, me, profiles, target }: { channel:
 
   // Opened from the search results.
   const ready = messages !== undefined
+  // Read as soon as it's on screen.
+  const newest = messages?.at(-1)?.id
+  useEffect(() => {
+    if (newest === undefined) return
+    const look = () => { if (document.visibilityState === 'visible' && document.hasFocus()) onSeen(channel.id, newest) }
+    look()
+    window.addEventListener('focus', look)
+    return () => window.removeEventListener('focus', look)
+  }, [channel.id, newest, onSeen])
+  const paused = isPaused(me)
+  const closed = channel.announce && me.role !== 'admin' ? 'Only admins write here.' : paused && me.muted_until ? `An admin has paused your messages until ${new Date(me.muted_until).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}.` : ''
   useEffect(() => {
     if (!target || !ready) return
     const start = setTimeout(() => void jumpTo(target.id, false))
@@ -210,7 +221,7 @@ export function ChannelView({ channel, label, me, profiles, target }: { channel:
     if (failed) { setError(explain(failed)); return false }
     atBottom.current = true
     setMessages((current) => merge(current ?? [], [data]))
-    void askBackend({ action: channel.dm_a ? 'dm-message' : 'message', message_id: data.id }) // tells members who aren't here
+    void tellOthers({ message_id: data.id }, channel, profiles) // tells members who aren't here
     setReplyTo(undefined)
     tell(true)
     if (body) setDraft((d) => (d.trim() === body ? '' : d))
@@ -285,11 +296,11 @@ export function ChannelView({ channel, label, me, profiles, target }: { channel:
       <div
         ref={list}
         onScroll={(e) => { const t = e.currentTarget; atBottom.current = t.scrollHeight - t.scrollTop - t.clientHeight < 80 }}
-        className="min-h-0 flex-1 overflow-y-auto px-4 py-6 md:px-6"
+        className="min-h-0 flex-1 overflow-y-auto px-1 py-4 md:px-3"
       >
         {hasOlder && <button type="button" onClick={() => void loadOlder()} className="mx-auto mb-6 block min-h-11 text-xs text-accent hover:text-fg">Load older messages</button>}
         {messages === undefined && !error && <p role="status" className="text-sm text-fg-muted">Loading messages…</p>}
-        {messages?.length === 0 && <p className="text-sm text-fg-muted">Nothing here yet. Say hello.</p>}
+        {messages?.length === 0 && <p className="px-3 text-sm text-fg-muted">Nothing here yet. Say hello.</p>}
         <ol role="log" aria-label={`Messages in ${label}`}>
           {messages?.map((m, i) => (
             <MessageItem
@@ -309,11 +320,12 @@ export function ChannelView({ channel, label, me, profiles, target }: { channel:
               onEdited={(next) => { setMessages((current) => current?.map((x) => (x.id === next.id ? next : x))); void loadPins() }}
               onDeleted={() => setMessages((current) => current?.filter((x) => x.id !== m.id))}
               onError={setError}
+              onReport={onReport && (() => onReport(m))}
             />
           ))}
         </ol>
       </div>
-      <form
+      {closed ? <p className="shrink-0 border-t border-line px-6 py-4 text-sm text-fg-muted">{closed}</p> : <form
         onSubmit={(e) => { e.preventDefault(); void send() }}
         onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true) } }}
         onDragLeave={() => setDragging(false)}
@@ -338,7 +350,7 @@ export function ChannelView({ channel, label, me, profiles, target }: { channel:
             <button type="button" aria-label="Cancel reply" onClick={() => setReplyTo(undefined)} className="grid size-9 shrink-0 place-items-center hover:text-fg"><X aria-hidden="true" className="size-4" strokeWidth={1.5} /></button>
           </p>
         )}
-        <div className={`relative flex items-end gap-2 rounded-card border bg-bg-2 p-2 focus-within:border-accent-2 ${dragging ? 'border-accent' : 'border-line'}`}>
+        <div className={`relative flex items-end gap-2 rounded-card border bg-bg-2 p-1.5 focus-within:border-accent ${dragging ? 'border-accent' : 'border-edge'}`}>
           {names.length > 0 && <MentionBox names={names} active={active} onPick={mention} />}
           <input ref={picker} type="file" accept={ACCEPT} multiple hidden onChange={(e) => { attach([...(e.target.files ?? [])]); e.target.value = '' }} />
           <button type="button" aria-label="Add pictures or videos" disabled={sending} onClick={() => picker.current?.click()} className="grid size-11 shrink-0 place-items-center rounded-full text-fg-muted hover:text-fg disabled:opacity-40">
@@ -368,7 +380,7 @@ export function ChannelView({ channel, label, me, profiles, target }: { channel:
           </button>
         </div>
         <p role="status" className="mt-1 h-5 truncate px-3 text-xs leading-5 text-fg-muted">{writers.length > 0 && (writers.length > 3 ? 'Several people are typing…' : `${writers.join(', ')} ${writers.length > 1 ? 'are' : 'is'} typing…`)}</p>
-      </form>
+      </form>}
     </>
   )
 }

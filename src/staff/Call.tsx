@@ -5,7 +5,9 @@ import { Hand, Headphones, HeadphoneOff, Maximize2, Mic, MicOff, Minimize2, Moni
 import { askBackend } from './backendFunction'
 import { type Channel, type Profile } from './client'
 import { play } from './alerts'
-import { CallGlow, CallSound, CallStage, Clock, Ping } from './CallStage'
+import { CallGlow, CallSound, CallStage, Clock } from './CallStage'
+import { useVoiceLatency } from './useVoiceLatency'
+import { ConnectionMeter } from './ConnectionMeter'
 import { CallSettings, Pop, Reactions } from './CallTools'
 import { useCallSignals } from './useCallSignals'
 import { useCallOnPhone } from './useCallOnPhone'
@@ -33,10 +35,11 @@ const CHANGES = [
   RoomEvent.ActiveSpeakersChanged, RoomEvent.ConnectionQualityChanged, RoomEvent.AudioPlaybackStatusChanged, RoomEvent.Reconnecting, RoomEvent.Reconnected,
 ] as const
 
-async function pass(channelId: string): Promise<{ url: string; token: string } | string> {
-  const answer = await askBackend<{ url: string; token: string }>({ channel_id: channelId })
+async function pass(channelId: string): Promise<{ url: string; token: string; paused?: boolean } | string> {
+  const answer = await askBackend<{ url: string; token: string; paused?: boolean }>({ channel_id: channelId })
   if ('data' in answer) return answer.data
   const { status } = answer
+  if (status === 409) return 'This channel is full. Try again when someone leaves.'
   if (status === 503 || status === 404) return 'Calls aren’t set up yet. Ask an admin.'
   if (status === 401 || status === 403) return 'You don’t have access to this call.'
   return 'Couldn’t start the call. Check your connection and try again.'
@@ -64,6 +67,7 @@ export default function Call({ channel, label, me: myId, profiles, big, onResize
   const signals = useCallSignals(channel.id, myId)
   const pop = usePopOut()
   const phone = useCallOnPhone(room)
+  useVoiceLatency(room)
   const voice = useVoice()
   const handlers = useRef({ onConnected, onEnd })
   useEffect(() => { handlers.current = { onConnected, onEnd } })
@@ -105,6 +109,7 @@ export default function Call({ channel, label, me: myId, profiles, big, onResize
       setRoom(next)
       play('join')
       handlers.current.onConnected()
+      if (got.paused) return setProblem('An admin has paused your microphone for now. You can still listen.')
       if (getVoice().joinMuted || getVoice().pushToTalk) return
       try {
         await next.localParticipant.setMicrophoneEnabled(true)
@@ -204,7 +209,7 @@ export default function Call({ channel, label, me: myId, profiles, big, onResize
   const people = new Map(profiles.map((p) => [p.id, p]))
   const canShare = 'getDisplayMedia' in (navigator.mediaDevices ?? {})
 
-  const round = 'grid size-11 shrink-0 place-items-center rounded-full sm:size-12'
+  const round = 'grid size-10 shrink-0 place-items-center rounded-full sm:size-12'
   const quiet = `${round} bg-surface text-fg hover:bg-line`
   const off = `${round} bg-[#4a2229] text-[#f0a3ab] hover:bg-[#5a2a32]`
   const lit = `${round} bg-fg text-bg hover:bg-highlight`
@@ -214,10 +219,10 @@ export default function Call({ channel, label, me: myId, profiles, big, onResize
   const panel = (
     <>
       <CallGlow room={room} people={people} hue={channel.hue} />
-      <div className="relative flex h-12 shrink-0 items-center gap-4 px-4 md:px-6">
-        <p className="min-w-0 truncate text-xs text-fg-muted">{label} · <Clock since={since} /></p>
+      <div className="relative z-10 flex h-12 shrink-0 items-center gap-4 px-4 md:px-6">
+        <p className="min-w-0 truncate text-xs text-fg-muted"><span className="font-medium text-fg">{label}</span> · {room.remoteParticipants.size + 1}{channel.max_people ? ` of ${channel.max_people}` : ''} in the call · <Clock since={since} /></p>
         <div className="ml-auto flex shrink-0 items-center">
-          <div className="mr-2">{room.state === 'reconnecting' ? <p role="status" className="text-xs text-[#e9c46a]">Reconnecting…</p> : <Ping room={room} />}</div>
+          <div className="mr-2">{room.state === 'reconnecting' ? <p role="status" className="text-xs text-[#e9c46a]">Reconnecting…</p> : <ConnectionMeter voice place="top-full right-0 mt-1" />}</div>
           {pop.possible && (
             <button type="button" aria-label={popped ? 'Put the call back in the page' : 'Pop out call'} title={popped ? 'Put it back in the page' : 'Pop out: stays on top while you work'} onClick={() => { setOpen(undefined); if (popped) pop.close(); else void pop.open() }} className="grid size-11 place-items-center text-fg-muted hover:text-fg">
               <PictureInPicture2 aria-hidden="true" className="size-4" strokeWidth={1.75} />
@@ -239,7 +244,7 @@ export default function Call({ channel, label, me: myId, profiles, big, onResize
         </p>
       )}
       {voice.pushToTalk && <p className="pt-2 text-center text-xs text-fg-muted">{me.isMicrophoneEnabled ? 'You’re talking' : `Hold ${keyName(voice.talkKey)} to talk`}</p>}
-      <div className="relative flex shrink-0 flex-wrap items-center justify-center gap-2 px-2 py-3 sm:gap-3 sm:p-4">
+      <div className="relative flex shrink-0 flex-wrap items-center justify-center gap-1 px-1.5 py-3 min-[400px]:gap-1.5 sm:gap-3 sm:p-4">
         {open && (
           <Pop label={open === 'settings' ? 'Call settings' : 'Reactions and sounds'} wide={open === 'settings'} onClose={() => setOpen(undefined)}>
             {open === 'settings'
@@ -265,7 +270,7 @@ export default function Call({ channel, label, me: myId, profiles, big, onResize
         <button type="button" aria-pressed={handUp} aria-label="Raise hand" title={handUp ? 'Lower your hand' : 'Raise your hand'} onClick={() => signals.raise(!handUp)} className={handUp ? lit : quiet}><Hand {...icon} /></button>
         <button type="button" aria-haspopup="dialog" aria-expanded={open === 'settings'} aria-label="Call settings" title="Call settings" onClick={() => setOpen(open === 'settings' ? undefined : 'settings')} className={open === 'settings' ? lit : quiet}><Settings {...icon} /></button>
         {!room.canPlaybackAudio && <button type="button" onClick={() => void room.startAudio()} className="min-h-11 px-2 text-sm text-accent hover:text-fg">Turn on sound</button>}
-        <button type="button" aria-label="Leave call" title="Leave" onClick={() => void room.disconnect()} className="grid h-11 w-14 shrink-0 place-items-center rounded-full bg-[#b3404e] text-white hover:bg-[#c74d5c] sm:h-12 sm:w-16">
+        <button type="button" aria-label="Leave call" title="Leave" onClick={() => void room.disconnect()} className="grid h-10 w-12 shrink-0 place-items-center rounded-full bg-[#b3404e] text-white hover:bg-[#c74d5c] sm:h-12 sm:w-16">
           <PhoneOff {...icon} />
         </button>
       </div>

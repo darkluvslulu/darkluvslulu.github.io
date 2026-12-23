@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useState } from 'react'
 import { Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { LazyMotion, MotionConfig, m } from 'framer-motion'
 import { Header } from '../navigation/Header'
@@ -10,10 +10,23 @@ import { isFirstPaint, markPainted } from '../../lib/firstPaint'
 // Animation features load as their own chunk, off the critical path.
 const loadMotionFeatures = () => import('../../lib/motionFeatures').then((mod) => mod.default)
 
+// The router calls the first page of every full page load "default", so give each address its own place.
+const scrollKey = ({ key, pathname }: { key: string; pathname: string }) => (key === 'default' ? pathname : key)
+// A fresh visit starts at the top. Only Back, Forward and Refresh return to where someone was.
+if (typeof window !== 'undefined' && (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'navigate') {
+  try {
+    const store = 'react-router-scroll-positions'
+    const places = JSON.parse(sessionStorage.getItem(store) ?? '{}') as Record<string, number>
+    sessionStorage.setItem(store, JSON.stringify({ ...places, [window.location.pathname]: 0 }))
+  } catch { /* storage is off, so there is nothing to forget */ }
+}
+
 export function RootLayout() {
   const { pathname } = useLocation()
   useInspectDeterrent()
-  useEffect(markPainted, [])
+  // Not after the first commit: a page's own code can arrive later than that, and its text would blink.
+  const [landedOn] = useState(pathname)
+  if (pathname !== landedOn) markPainted()
   return (
     <LazyMotion features={loadMotionFeatures} strict>
       <MotionConfig reducedMotion="user">
@@ -36,7 +49,7 @@ export function RootLayout() {
           <Outlet />
         </m.main>
         <Footer />
-        <ScrollRestoration />
+        <ScrollRestoration getKey={scrollKey} />
       </MotionConfig>
     </LazyMotion>
   )

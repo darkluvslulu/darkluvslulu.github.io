@@ -16,9 +16,7 @@ export const nav = [
   { to: '/', label: 'Home' },
   { to: '/about', label: 'About' },
   { to: '/ventures', label: 'Ventures' },
-  { to: '/team', label: 'Staff' },
   { to: '/community', label: 'Community' },
-  { to: '/calls', label: 'Calls' },
 ] as const
 
 /** Shown on the community page and in the portal. */

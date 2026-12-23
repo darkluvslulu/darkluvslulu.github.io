@@ -106,7 +106,7 @@ export function ProfileEditor({ me, onChange }: { me: Profile; onChange: () => v
           <p role="status" className="text-sm text-fg-muted">{note}</p>
         </div>
       </div>
-      <div className="self-start overflow-hidden rounded-3xl border border-line bg-bg-2">
+      <div className="self-start overflow-hidden rounded-card border border-line bg-bg-2">
         <ProfileFace online profile={{ ...me, display_name: name || me.display_name, hue, banner, status, bio }} />
       </div>
     </form>

@@ -104,16 +104,16 @@ function Tile({ item, profile, own, size, hand, bursts, onPick }: { item: Item; 
   return (
     <div
       ref={box}
-      className="group relative grid size-full place-items-center overflow-hidden rounded-2xl bg-black"
-      style={picture ? undefined : { background: `radial-gradient(circle at 50% 40%, hsl(${hue} 30% 26%), hsl(${hue} 26% 13%))` }}
+      className="group relative grid size-full place-items-center overflow-hidden rounded-card bg-black"
+      style={picture ? undefined : { background: `radial-gradient(circle at 50% 40%, hsl(${hue} 16% 15%), hsl(${hue} 14% 8%))` }}
     >
       {picture
         ? <Picture track={picture} mirrored={own && !screen} className={screen || size === 'lead' ? 'object-contain' : 'object-cover'} />
         : <span className="relative grid place-items-center"><Pulse person={person} hue={hue} /><Avatar profile={profile} className={`shadow-card ${small ? 'size-10 text-base' : 'size-12 text-lg md:size-24 md:text-4xl'}`} /></span>}
       {still && <StreamStill login={still.login} />}
       {/* Drawn on top, so video never covers it. */}
-      <span aria-hidden="true" className={`pointer-events-none absolute inset-0 rounded-2xl ring-[3px] ring-highlight transition-opacity duration-150 ring-inset ${!screen && person.isSpeaking ? 'opacity-100' : 'opacity-0'}`} />
-      <button type="button" onClick={onPick} aria-label={size === 'lead' ? 'Show everyone' : `Focus on ${label}`} className="absolute inset-0 rounded-2xl" />
+      <span aria-hidden="true" className={`pointer-events-none absolute inset-0 rounded-card ring-2 ring-accent transition-opacity duration-150 ring-inset ${!screen && person.isSpeaking ? 'opacity-100' : 'opacity-0'}`} />
+      <button type="button" onClick={onPick} aria-label={size === 'lead' ? 'Show everyone' : `Focus on ${label}`} className="absolute inset-0 rounded-card" />
       <p className={`pointer-events-none absolute flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-lg bg-black/60 ${small ? 'bottom-1 left-1 px-1.5 py-0.5 text-[0.6875rem]' : 'bottom-1.5 left-1.5 px-2 py-0.5 text-xs md:bottom-2.5 md:left-2.5 md:px-2.5 md:py-1 md:text-sm'}`}>
         {screen && <MonitorUp aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />}
         {!screen && !person.isMicrophoneEnabled && <MicOff aria-label="Muted" className="size-3.5 shrink-0 text-[#f0a3ab]" strokeWidth={1.75} />}
@@ -151,7 +151,7 @@ function Pulse({ person, hue }: { person: Participant; hue: number }) {
 export function CallGlow({ room, people, hue }: { room: Room; people: ReadonlyMap<string, Profile>; hue: number | null | undefined }) {
   const everyone: Participant[] = [room.localParticipant, ...room.remoteParticipants.values()]
   const talking = everyone.some((p) => p.isSpeaking)
-  const light = (h: number, x: number) => ({ background: `radial-gradient(70% 90% at ${x}% 100%, hsl(${h} 60% 50% / 0.38), transparent 70%)` })
+  const light = (h: number, x: number) => ({ background: `radial-gradient(70% 90% at ${x}% 100%, hsl(${h} 60% 50% / 0.2), transparent 70%)` })
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
       <span className={`absolute inset-0 transition-opacity duration-1000 ${talking ? 'opacity-30' : 'opacity-60'}`} style={light(hue ?? 285, 50)} />
@@ -190,46 +190,6 @@ function Sound({ track, silent }: { track: RemoteTrack; silent: boolean }) {
   }, [track])
   useEffect(() => { if (el.current) el.current.muted = silent }, [track, silent])
   return <audio ref={el} autoPlay />
-}
-
-// ---------- Connection ----------
-
-/** Round trip to the call server in ms, as measured on the connection that carries the sound and video. */
-async function measure(room: Room): Promise<number | undefined> {
-  for (const person of [room.localParticipant, ...room.remoteParticipants.values()]) {
-    for (const { track } of person.trackPublications.values()) {
-      const report = await (track as RemoteTrack | undefined)?.getRTCStatsReport()
-      let found: number | undefined
-      report?.forEach((s: RTCIceCandidatePairStats) => {
-        if (s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded' && s.currentRoundTripTime !== undefined) found = s.currentRoundTripTime * 1000
-      })
-      if (found !== undefined) return Math.max(1, Math.round(found))
-    }
-  }
-  // Some browsers leave it out of those figures; the control connection to the same server is the next best.
-  const { rtt } = room.engine.client
-  return rtt > 0 ? Math.round(rtt) : undefined
-}
-
-export function Ping({ room }: { room: Room }) {
-  const [ms, setMs] = useState<number>()
-  useEffect(() => {
-    let live = true
-    const check = () => void measure(room).catch(() => undefined).then((next) => { if (live) setMs(next) })
-    check()
-    const timer = setInterval(check, 2000)
-    return () => { live = false; clearInterval(timer) }
-  }, [room])
-  const level = ms === undefined ? 0 : ms < 100 ? 3 : ms < 200 ? 2 : 1
-  const colour = ['text-fg-muted', 'text-[#f08a94]', 'text-[#e9c46a]', 'text-[#7fd1a0]'][level] ?? ''
-  return (
-    <p title="Your connection to the call server. Lower is better." className={`flex items-center gap-2 text-xs tabular-nums ${colour}`}>
-      <span aria-hidden="true" className="flex items-end gap-0.5">
-        {[1, 2, 3].map((bar) => <span key={bar} style={{ height: 3 + bar * 3 }} className={`w-1 rounded-sm bg-current ${bar <= level ? '' : 'opacity-25'}`} />)}
-      </span>
-      <span className="sr-only">Ping: </span>{ms === undefined ? 'Measuring…' : `${ms} ms`}
-    </p>
-  )
 }
 
 export function Clock({ since }: { since: number }) {

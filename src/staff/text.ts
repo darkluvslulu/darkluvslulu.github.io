@@ -29,3 +29,12 @@ export const greeting = () => {
   const hour = new Date().getHours()
   return hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 18 ? 'Good afternoon' : 'Good evening'
 }
+
+const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto', style: 'narrow' })
+export function ago(iso: string): string {
+  const minutes = Math.round((Date.parse(iso) - Date.now()) / 60_000)
+  if (minutes > -1) return 'now'
+  if (minutes > -60) return relative.format(minutes, 'minute')
+  if (minutes > -1440) return relative.format(Math.round(minutes / 60), 'hour')
+  return relative.format(Math.round(minutes / 1440), 'day')
+}

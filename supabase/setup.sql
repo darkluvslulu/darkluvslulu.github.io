@@ -151,7 +151,6 @@ alter table public.profiles
   add column if not exists tier text not null default 'staff',
   add column if not exists title text not null default '',
   add column if not exists department text not null default '',
-  add column if not exists public_listing boolean not null default false,
   add column if not exists muted_until timestamptz;
 alter table public.profiles drop constraint if exists profiles_place_check;
 alter table public.profiles add constraint profiles_place_check check (
@@ -512,14 +511,6 @@ language sql stable set search_path = '' as $$
   where x.kind is not null order by x.id desc limit 40
 $$;
 
--- The team page on the public site. Only people who switched it on themselves, and only these details.
-create or replace function public.public_team() returns table (name text, tier text, title text, department text, bio text, hue smallint)
-language sql stable security definer set search_path = '' as $$
-  select display_name, tier, title, department, bio, hue from public.profiles
-  where active and public_listing and role in ('admin', 'staff')
-  order by array_position(array['founder', 'executive', 'management', 'staff'], tier), created_at
-$$;
-
 -- Everyone who may open a channel. Only the staff Edge Function can ask.
 create or replace function public.channel_audience(channel uuid) returns setof uuid
 language sql stable security definer set search_path = '' as $$
@@ -528,10 +519,9 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 revoke all on function public.set_member_place(uuid, text, text, text), public.set_timeout(uuid, integer), public.report(uuid, bigint, text),
-  public.mark_read(uuid, bigint), public.unread(), public.inbox(), public.public_team(), public.channel_audience(uuid) from public, anon, authenticated;
+  public.mark_read(uuid, bigint), public.unread(), public.inbox(), public.channel_audience(uuid) from public, anon, authenticated;
 grant execute on function public.set_member_place(uuid, text, text, text), public.set_timeout(uuid, integer), public.report(uuid, bigint, text),
   public.mark_read(uuid, bigint), public.unread(), public.inbox() to authenticated;
-grant execute on function public.public_team() to anon, authenticated;
 grant execute on function public.channel_audience(uuid) to service_role;
 
 -- Opens the direct chat with someone, making it the first time.
@@ -590,7 +580,7 @@ grant insert (message_id, emoji), delete on public.reactions to authenticated;
 grant insert (title, details, project, status, assignee_id, due_on), update (title, details, project, status, assignee_id, due_on), delete
   on public.tasks to authenticated;
 grant insert (body, audience), delete on public.announcements to authenticated;
-grant update (display_name, avatar_path, hue, banner, status, bio, twitch, public_listing) on public.profiles to authenticated;
+grant update (display_name, avatar_path, hue, banner, status, bio, twitch) on public.profiles to authenticated;
 grant insert (name, description, emoji, hue, kind, access, section, announce, max_people, position),
   update (name, description, emoji, hue, access, section, announce, max_people, position), delete on public.channels to authenticated;
 grant insert (channel_id, body, media_path, media_type, media_width, media_height, reply_to), update (body), delete on public.messages to authenticated;

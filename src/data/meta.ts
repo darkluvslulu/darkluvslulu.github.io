@@ -34,9 +34,7 @@ export const routeMeta: RouteMeta[] = [
     title: `${v.name} — ${v.category} — ${brand}`,
     description: `${v.summary} ${v.status}.`,
   })),
-  { path: '/team', title: `Staff — ${brand}`, description: 'The people behind ROZE Group who have chosen to be listed here.' },
   { path: '/community', title: `Community — ${brand}`, description: 'SORA, the ROZE Group community. Membership isn’t given. It’s earned.' },
-  { path: '/calls', title: `Calls — ${brand}`, description: 'Private voice, video and screen sharing for ROZE Group members.' },
   {
     path: '/contact',
     title: `Contact — ${brand}`,

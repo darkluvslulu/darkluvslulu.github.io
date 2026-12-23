@@ -38,7 +38,7 @@ export function Footer() {
             <li><Link to="/privacy" className={link}>Privacy</Link></li>
             <li><Link to="/terms" className={link}>Terms of use</Link></li>
             {/* A full page load, not <Link>: the staff portal has its own security policy. */}
-            <li><a href={`${import.meta.env.BASE_URL}staff/`} className={link}>Staff login</a></li>
+            <li><a href={`${import.meta.env.BASE_URL}staff/`} className={link}>Sign in</a></li>
           </ul>
         </nav>
       </div>

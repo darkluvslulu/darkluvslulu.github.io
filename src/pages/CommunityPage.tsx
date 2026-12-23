@@ -7,7 +7,7 @@ import { guidelines } from '../data/site'
 const steps = [
   { title: 'Get to know us.', body: 'SORA isn’t an open server and has no public invite. People come in through members who know them.' },
   { title: 'Be vetted.', body: 'Every prospective member is considered individually before they’re accepted.' },
-  { title: 'Belong.', body: 'Members meet in SORA on Discord. Some are also given access to ROZE’s own chat and calls.' },
+  { title: 'Belong.', body: 'Members meet in SORA on Discord.' },
 ] as const
 
 export default function CommunityPage() {

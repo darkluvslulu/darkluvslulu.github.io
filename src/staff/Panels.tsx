@@ -2,68 +2,17 @@ import { useRef, useState } from 'react'
 import { buttonClass } from '../lib/button'
 import { explain, supabase, type Profile } from './client'
 import { allowPopups, permission, play, saveAlerts, stopPopups, useAlerts } from './alerts'
-import { askBackend } from './backendFunction'
 import { Avatar } from './Avatar'
 import { removeFiles, uploadAvatar } from './media'
-import { LiveBadge } from './LiveParts'
-import { useProfileCard } from './looks'
 import { ProfileEditor, ThemePicker } from './LookSettings'
 import { VoiceSettings } from './VoiceSettings'
 import { PasswordForm } from './PasswordForm'
-
-export function MembersPanel({ me, profiles, online, onMessage, onChange }: { me: Profile; profiles: Profile[]; online: ReadonlySet<string>; onMessage: (member: string) => void; onChange: () => void }) {
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const isAdmin = me.role === 'admin'
-  const showProfile = useProfileCard()
-
-  const set = async (p: Profile, role: Profile['role'], active: boolean, question?: string) => {
-    if (question && !window.confirm(question)) return
-    setBusy(true)
-    const { error: failed } = await supabase.rpc('set_member', { member: p.id, new_role: role, new_active: active })
-    setError(failed ? explain(failed) : '')
-    if (!failed) onChange()
-    // Their page leaves a call by itself; this also covers someone who tampers with it.
-    if (!failed && !active && !('data' in (await askBackend({ action: 'remove-from-calls', member_id: p.id })))) setError(`${p.display_name} no longer has access, but the call server couldn’t be reached. If they were in a call, check that they’ve left.`)
-    setBusy(false)
-  }
-  const button = 'min-h-11 text-sm text-fg-muted hover:text-fg disabled:opacity-50'
-
-  return (
-    <div className="flex-1 overflow-y-auto p-6">
-      {error && <p role="alert" className="mb-4 text-sm text-[#e8b4b4]">{error}</p>}
-      <ul className="max-w-2xl divide-y divide-line border-y border-line">
-        {profiles.filter((p) => isAdmin || p.active).map((p) => (
-          <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
-            <Avatar profile={p} online={p.active && online.has(p.id)} />
-            <div className="mr-auto min-w-0">
-              <p className="truncate text-sm font-medium"><button type="button" onClick={() => showProfile(p.id)} className="min-h-6 hover:underline">{p.display_name}</button>{p.id === me.id && <span className="text-fg-muted"> (you)</span>} <LiveBadge member={p.id} /></p>
-              <p className="text-xs text-fg-muted">{!p.active ? 'No access' : p.role === 'admin' ? 'Admin' : 'Staff'}{p.active && online.has(p.id) && ' · Online'}{p.status && ` · ${p.status}`}</p>
-            </div>
-            {p.active && p.id !== me.id && <button type="button" className={`${button} text-accent`} onClick={() => onMessage(p.id)}>Message</button>}
-            {isAdmin && p.id !== me.id && (p.active ? (
-              <>
-                {p.role === 'staff'
-                  ? <button type="button" disabled={busy} className={button} onClick={() => void set(p, 'admin', true, `Make ${p.display_name} an admin? They will be able to delete channels and remove people, including you.`)}>Make admin</button>
-                  : <button type="button" disabled={busy} className={button} onClick={() => void set(p, 'staff', true)}>Make staff</button>}
-                <button type="button" disabled={busy} className={button} onClick={() => void set(p, 'staff', false, `Remove ${p.display_name}’s access? You can give it back later.`)}>Remove access</button>
-              </>
-            ) : (
-              <button type="button" disabled={busy} className={`${button} text-accent`} onClick={() => void set(p, 'staff', true)}>Give access</button>
-            ))}
-          </li>
-        ))}
-      </ul>
-      {isAdmin && <p className="mt-6 max-w-prose text-xs text-fg-muted">New people sign up themselves and appear here without access. Names are self-chosen, so check with the person before you approve them.</p>}
-    </div>
-  )
-}
 
 export function AccountPanel({ me, onChange }: { me: Profile; onChange: () => void }) {
   const [passwordNote, setPasswordNote] = useState(false)
 
   return (
-    <div className="flex-1 overflow-y-auto p-6">
+    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 md:px-8 md:py-10">
       <div className="max-w-3xl">
         <AvatarForm me={me} onChange={onChange} />
         <ProfileEditor me={me} onChange={onChange} />
