@@ -1,0 +1,12 @@
+{
+  // Cloudflare hosting: the built files in dist, with no server code of our own.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "roze-group",
+  "compatibility_date": "2026-12-17",
+  "send_metrics": false,
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}

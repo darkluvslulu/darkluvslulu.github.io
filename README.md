@@ -110,3 +110,12 @@ Login and chat with admin approval, backed by Supabase. The page is static; the 
 
 On iPhones, a call carries on in the background only in a browser tab, and only while the microphone is
 open; Home Screen apps are cut off by iOS (WebKit bugs 236509 and 239602). See `src/staff/useCallOnPhone.ts`.
+
+## Hosting on Cloudflare
+
+`wrangler.jsonc` and `public/_headers` set the site up as static files on Cloudflare Workers.
+
+1. `npx wrangler login` once, to connect this computer to the Cloudflare account.
+2. `npm run deploy` lints, builds and publishes. Add `-- --dry-run` to stop before publishing.
+
+Until `rozegroup.lol` points to Cloudflare, GitHub Pages (`.github/workflows/deploy.yml`) still serves the live domain.
