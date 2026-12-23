@@ -7,5 +7,5 @@ export const backend: { url: string; publishableKey: string; googleClientId: str
   publishableKey: 'sb_publishable_vluoz4YPx8-Kiupvwu8LIw_ZA6SQgQP',
   googleClientId: '163201273796-e064jiitg4btb0fb70qoed9i16gjslqk.apps.googleusercontent.com',
   // The Discord server shown on the portal's Home page. Its widget must be on. Empty hides the card.
-  discordServerId: '',
+  discordServerId: '1556218117297012736',
 }
