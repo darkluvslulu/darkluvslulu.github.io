@@ -331,7 +331,7 @@ Deno.serve(async (req) => {
     const [me] = await read<{ display_name: string; role: string; muted_until?: string | null }>(`profiles?select=*&id=eq.${user}&active=eq.true`)
     if (!me) return reply(403, { error: 'access' })
 
-    // An admin, or anyone with two-step login, gets nothing until the code was given.
+    // Anyone with two-step login gets nothing until the code was given.
     const asked = await fetch(`${SUPABASE_URL}/rest/v1/rpc/my_access`, { method: 'POST', headers: { ...as.headers, 'content-type': 'application/json' }, body: '{}' })
     const access: unknown = asked.ok ? await asked.json() : asked.status === 404 ? 'ok' : undefined // 404: the database script hasn't been run again yet
     if (access === undefined) return reply(502, { error: 'upstream' })

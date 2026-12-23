@@ -3,7 +3,7 @@ import { supabase } from './client'
 // Two-step login: a six-digit code from an authenticator app. The database decides who needs one and refuses
 // everything until it was given (private.login_is_enough in supabase/setup.sql); this only asks for it.
 
-/** 'setup': an admin without it. 'code': turned on, not given yet. 'locked': reading only, during a lockdown. */
+/** 'setup': an admin without it, only with an older database script. 'code': turned on, not given yet. 'locked': reading only, during a lockdown. */
 export type Access = 'ok' | 'locked' | 'code' | 'setup' | 'waiting'
 export type Phone = { id: string; added: string }
 export type NewPhone = { id: string; picture: string; secret: string }

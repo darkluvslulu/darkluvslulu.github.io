@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { TextField } from '../components/ui/Field'
 import { buttonClass } from '../lib/button'
-import type { Profile } from './client'
 import { giveCode, phones, removePhone, startPhone, type NewPhone, type Phone } from './secondStep'
 import { ErrorNote, linkButton, quietButton } from './ui'
 
@@ -56,8 +55,30 @@ export function AddPhone({ start = 'Set it up', onDone }: { start?: string; onDo
   )
 }
 
+const LATER = 'roze-two-step-later'
+const REMIND_AFTER = 14 * 86_400_000
+
+/** On an admin's Home page while two-step login is off. "Not now" hides it for two weeks. */
+export function TwoStepReminder({ onOpen }: { onOpen: () => void }) {
+  const [show, setShow] = useState(false)
+  useEffect(() => {
+    if (Date.now() - Number(localStorage.getItem(LATER)) < REMIND_AFTER) return
+    let live = true
+    phones().then((list) => { if (live) setShow(!list.length) }, () => undefined)
+    return () => { live = false }
+  }, [])
+  if (!show) return null
+  return (
+    <div className="mt-7 flex flex-wrap items-center gap-x-4 rounded-card border border-edge bg-bg-2 px-4 py-1 text-sm md:px-5">
+      <p className="min-w-0 flex-1 basis-full py-2 sm:basis-56 text-fg-muted">Your admin account opens with just your sign-in. Two-step login makes it much harder to steal.</p>
+      <button type="button" onClick={onOpen} className={linkButton}>Set it up</button>
+      <button type="button" onClick={() => { localStorage.setItem(LATER, String(Date.now())); setShow(false) }} className={quietButton}>Not now</button>
+    </div>
+  )
+}
+
 /** In Settings: which phones give codes. */
-export function TwoStepSettings({ me }: { me: Profile }) {
+export function TwoStepSettings() {
   const [list, setList] = useState<Phone[]>()
   const [adding, setAdding] = useState(false)
   const [error, setError] = useState('')
@@ -79,7 +100,7 @@ export function TwoStepSettings({ me }: { me: Profile }) {
           {list.map((p) => (
             <li key={p.id} className="flex min-h-12 items-center gap-4 text-sm">
               <span className="flex-1">Authenticator app <span className="text-fg-muted">added {new Date(p.added).toLocaleDateString(undefined, { dateStyle: 'medium' })}</span></span>
-              {!(last && me.role === 'admin') && <button type="button" onClick={() => void remove(p.id)} className={quietButton}>{last ? 'Turn off' : 'Remove'}</button>}
+              <button type="button" onClick={() => void remove(p.id)} className={quietButton}>{last ? 'Turn off' : 'Remove'}</button>
             </li>
           ))}
         </ul>
@@ -87,7 +108,7 @@ export function TwoStepSettings({ me }: { me: Profile }) {
       {list && (adding || !list.length
         ? <><AddPhone start={list.length ? 'Show the code to scan' : 'Turn on'} onDone={() => { setAdding(false); void load() }} />{adding && <button type="button" onClick={() => setAdding(false)} className={`${quietButton} mt-3`}>Cancel</button>}</>
         : <button type="button" onClick={() => setAdding(true)} className={linkButton}>Add another device</button>)}
-      {me.role === 'admin' && last && !adding && <p className="mt-2 text-xs text-fg-muted">Admins always need this. Add a second device, so losing your phone doesn’t lock you out.</p>}
+      {last && !adding && <p className="mt-2 text-xs text-fg-muted">Add a second device, so losing your phone doesn’t lock you out.</p>}
     </section>
   )
 }

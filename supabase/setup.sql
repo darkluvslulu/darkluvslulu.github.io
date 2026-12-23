@@ -262,13 +262,12 @@ create schema if not exists private;
 revoke all on schema private from public;
 grant usage on schema private to authenticated;
 
--- Two-step login. An admin always needs the code from their app, and so does anyone who turned it on:
--- until then their login opens nothing. "aal2" in a login means the code was given.
+-- Two-step login is each person's choice, admins included. Once it's on, a login opens nothing until the code
+-- from their app was given. "aal2" in a login means it was.
 create or replace function private.login_is_enough() returns boolean
 language sql stable security definer set search_path = '' as $$
-  select coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2' or (
-    not exists (select 1 from auth.mfa_factors where user_id = auth.uid() and status = 'verified')
-    and not exists (select 1 from public.profiles where id = auth.uid() and role = 'admin'))
+  select coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2'
+    or not exists (select 1 from auth.mfa_factors where user_id = auth.uid() and status = 'verified')
 $$;
 
 create or replace function private.is_active() returns boolean
@@ -882,15 +881,13 @@ grant execute on function public.save_push_device(text, text, text), public.forg
 
 -- ---------- Lockdown and the admin log ---------------------------------------
 
--- What this login gets: 'ok', 'code' (give the code), 'setup' (an admin without two-step login),
--- 'locked' (reading only, for now) or 'waiting' (not approved).
+-- What this login gets: 'ok', 'code' (give the code), 'locked' (reading only, for now) or 'waiting' (not approved).
 create or replace function public.my_access() returns text
 language sql stable security definer set search_path = '' as $$
   select case
     when not exists (select 1 from public.profiles where id = auth.uid() and active) then 'waiting'
     when private.login_is_enough() then case when private.may_write() then 'ok' else 'locked' end
-    when exists (select 1 from auth.mfa_factors where user_id = auth.uid() and status = 'verified') then 'code'
-    else 'setup'
+    else 'code'
   end
 $$;
 

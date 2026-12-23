@@ -125,7 +125,7 @@ function Manage({ person: p, own, modern, busy, onSet, onError, onChange }: Mana
     if (minutes) await askBackend({ action: 'remove-from-calls', member_id: p.id })
   }
   const change = (role: Profile['role']) => onSet(role, true, role === 'admin'
-    ? `Make ${p.display_name} an admin? They’ll be able to open every channel, delete channels and remove people, including you. They’ll be asked to set up two-step login.`
+    ? `Make ${p.display_name} an admin? They’ll be able to open every channel, delete channels and remove people, including you.`
     : `Change ${p.display_name} from ${roleName(p)} to ${roleName({ ...p, role })}?`)
   return (
     <div className="mb-3 rounded-card border border-edge bg-bg-2 p-4 md:p-5">

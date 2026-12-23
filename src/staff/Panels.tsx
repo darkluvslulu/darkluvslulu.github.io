@@ -23,7 +23,7 @@ export function AccountPanel({ me, twoStep, onChange }: { me: Profile; twoStep: 
         <AlertSettings />
         <h2 className="mt-14 mb-5 text-xl">Calls on this device</h2>
         <VoiceSettings />
-        {twoStep && <TwoStepSettings me={me} />}
+        {twoStep && <TwoStepSettings />}
         <h2 className="mt-14 mb-5 text-xl">Change password</h2>
         {passwordNote
           ? <p role="status" className="text-sm text-fg-muted">Your password has been changed.</p>

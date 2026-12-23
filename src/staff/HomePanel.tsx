@@ -11,6 +11,7 @@ import { channelLabel, explain, preview, roleName, supabase, type Announcement, 
 import { ago, dueText, greeting } from './text'
 import type { Stream } from './live'
 import { StreamCard } from './LiveParts'
+import { TwoStepReminder } from './TwoStep'
 import { ErrorNote, linkButton, quietButton, selectClass } from './ui'
 import type { Events } from './useEvents'
 import type { Tasks } from './useTasks'
@@ -66,6 +67,7 @@ export function HomePanel({ me, locked, channels, people, online, calls, current
         <div className="-mx-4 h-72 sm:mx-0 md:h-88 lg:h-104 lg:w-[56%] lg:shrink-0"><Suspense fallback={null}><RoseView members={members} online={online} locked={locked} /></Suspense></div>
         </div>
 
+        {me.role === 'admin' && <TwoStepReminder onOpen={() => onPage('account')} />}
         {active.length > 0 && (
           <ul className="mt-7 divide-y divide-edge rounded-card border border-edge bg-bg-2 px-4 md:px-5">
             {active.map((c) => (
