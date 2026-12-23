@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Bell, House, Menu, MessageSquare, Phone, Settings2, UserRound, Users } from 'lucide-react'
 import { guidelines } from '../data/site'
 import { buttonClass } from '../lib/button'
@@ -80,7 +80,7 @@ export function Workspace({ me }: { me: Profile }) {
   const calls = useCalls(me.id, inCall ? callId : undefined, (id, by) => { if (channels?.some((c) => c.id === id && !isVoice(c))) setIncoming({ id, by }) })
   const callChannel = channels?.find((c) => c.id === callId)
 
-  const people = new Map(profiles.map((p) => [p.id, p]))
+  const people = useMemo(() => new Map(profiles.map((p) => [p.id, p])), [profiles])
   const card = cardId ? people.get(cardId) : undefined
   const labelOf = (c: Channel) => channelLabel(c, me.id, people)
 
@@ -136,6 +136,12 @@ export function Workspace({ me }: { me: Profile }) {
   // The live subscription outlasts each render, so it reaches the newest handler through this.
   const latest = useRef({ onMessage })
   useEffect(() => { latest.current = { onMessage } })
+
+  // The whole portal turns red, whatever theme someone picked.
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-lockdown', locked)
+    return () => document.documentElement.removeAttribute('data-lockdown')
+  }, [locked])
 
   // Once a day, an admin's portal has files left behind by deleted accounts and messages removed.
   useEffect(() => {
@@ -288,7 +294,7 @@ export function Workspace({ me }: { me: Profile }) {
         {channel && <ChannelView key={channel.id} channel={channel} label={isVoice(channel) ? channel.name : labelOf(channel)} me={self} locked={locked} profiles={profiles} target={open.kind === 'channel' ? open.target : undefined} onSeen={unread.seen} onReport={modern ? (m) => setReporting({ about: { message: m.id }, name: nameOf(m.author_id) }) : undefined} />}
         {open.kind === 'home' && (
           <HomePanel
-            me={self} channels={channels ?? []} people={people} online={online} calls={calls} current={callId} notes={unread.notes} store={store} events={events} streams={streams} twitchProblem={twitchProblem}
+            me={self} locked={locked} channels={channels ?? []} people={people} online={online} calls={calls} current={callId} notes={unread.notes} store={store} events={events} streams={streams} twitchProblem={twitchProblem}
             onJoin={join} onOpen={(id, message) => go({ kind: 'channel', id, ...(message && { target: { id: message } }) })} onPage={(kind) => go({ kind })}
           />
         )}

@@ -1,5 +1,5 @@
 import { useDiscord } from './useDiscord'
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { buttonClass } from '../lib/button'
 import { Avatar } from './Avatar'
 import { Faces } from './CallsPanel'
@@ -16,8 +16,12 @@ import type { Events } from './useEvents'
 import type { Tasks } from './useTasks'
 import type { Page } from './views'
 
+// Drawn with the graphics card, so its code waits until the page is up.
+const RoseView = lazy(() => import('./RoseView'))
+
 interface Props {
   me: Profile
+  locked: boolean
   channels: Channel[]
   people: ReadonlyMap<string, Profile>
   online: ReadonlySet<string>
@@ -36,10 +40,11 @@ interface Props {
 
 const when = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
 
-export function HomePanel({ me, channels, people, online, calls, current, notes, streams, twitchProblem, store, events, onJoin, onOpen, onPage }: Props) {
+export function HomePanel({ me, locked, channels, people, online, calls, current, notes, streams, twitchProblem, store, events, onJoin, onOpen, onPage }: Props) {
   const staff = me.role !== 'member'
   const active = channels.filter((c) => calls.has(c.id))
   const waiting = notes.filter((n) => !n.seen)
+  const members = useMemo(() => [...people.values()].filter((p) => p.active), [people])
   const here = [...online].filter((id) => people.get(id)?.active).length
   const todo = (store.tasks ?? []).filter((t) => t.assignee_id === me.id && t.status !== 'done')
     .sort((a, b) => (a.due_on ?? '9999').localeCompare(b.due_on ?? '9999'))
@@ -48,11 +53,17 @@ export function HomePanel({ me, channels, people, online, calls, current, notes,
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto max-w-6xl px-4 py-7 md:px-8 md:py-10">
+        <div className="items-center gap-8 lg:flex">
+        <div className="min-w-0 flex-1">
         <h2 className="text-2xl md:text-3xl">{greeting()}, {me.display_name}.</h2>
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-fg-muted">
           <span>{[me.title || roleName(me), me.department].filter(Boolean).join(', ')}</span>
-          <span>{here} online</span>
+          <span>{here} of {members.length} online</span>
           <span className="-ml-2"><ConnectionMeter place="top-full left-0 mt-1 max-sm:left-auto max-sm:right-0" /></span>
+        </div>
+        <p className="mt-6 max-w-xs text-sm text-fg-muted max-lg:hidden">{locked ? 'The rose has closed. It opens again when an admin ends the lockdown.' : 'Every petal is a member. It glows while they’re here.'}</p>
+        </div>
+        <div className="-mx-4 h-72 sm:mx-0 md:h-88 lg:h-104 lg:w-[56%] lg:shrink-0"><Suspense fallback={null}><RoseView members={members} online={online} locked={locked} /></Suspense></div>
         </div>
 
         {active.length > 0 && (

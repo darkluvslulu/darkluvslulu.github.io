@@ -75,6 +75,14 @@
   --color-line: #3f2532; --color-edge: #583546; --color-highlight: #f3cfdc;
 }
 
+/* During a lockdown, whatever theme someone picked. */
+[data-theme][data-lockdown] {
+  --color-bg: #0e0204; --color-bg-2: #170508; --color-surface: #250a0f; --color-deep: #080102;
+  --color-fg: #fbeeef; --color-fg-muted: #c9a3a7; --color-accent: #ff8a93; --color-accent-2: #a8323d;
+  --color-line: #35121a; --color-edge: #541d27; --color-highlight: #ffc9cd;
+}
+[data-theme] body { transition: background-color 1.2s ease; }
+
 /* The colours written into index.html for the first frame would otherwise win. */
 [data-theme], [data-theme] body { background: var(--color-bg); color: var(--color-fg); }
 
