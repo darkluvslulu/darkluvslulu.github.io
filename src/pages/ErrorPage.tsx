@@ -13,10 +13,10 @@ export default function ErrorPage() {
       <h1 className="mt-16 text-title">Something went wrong.</h1>
       <p className="mt-6 max-w-md text-lead text-fg-muted">An unexpected error stopped this page from loading. Reloading usually helps.</p>
       <div className="mt-10 flex gap-3">
-        <button type="button" onClick={() => window.location.reload()} className="inline-flex min-h-11 items-center rounded-pill bg-fg px-6 text-sm font-medium text-bg hover:bg-highlight">
+        <button type="button" onClick={() => window.location.reload()} className="inline-flex min-h-11 items-center rounded-control bg-fg px-6 text-sm font-medium text-bg hover:bg-highlight">
           Reload page
         </button>
-        <a href={import.meta.env.BASE_URL} className="inline-flex min-h-11 items-center rounded-pill border border-line px-6 text-sm text-fg hover:bg-surface">Go home</a>
+        <a href={import.meta.env.BASE_URL} className="inline-flex min-h-11 items-center rounded-control border border-line px-6 text-sm text-fg hover:bg-surface">Go home</a>
       </div>
     </main>
   )

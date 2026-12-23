@@ -27,16 +27,16 @@ export const useProfileCard = () => useContext(ProfileCardContext)
 
 /** Colours are in global.css under [data-theme]. */
 export const THEMES = {
+  roze: { name: 'ROZE', swatch: ['#000000', '#131316', '#a78bfa'] },
   obsidian: { name: 'Obsidian', swatch: ['#101014', '#201e24', '#bca6c5'] },
   sora: { name: 'SORA', swatch: ['#0d0f1f', '#1c2040', '#c8a9f4'] },
-  black: { name: 'Pure black', swatch: ['#000000', '#17151a', '#bca6c5'] },
   rose: { name: 'Deep rose', swatch: ['#170c12', '#2b1823', '#e5a3bd'] },
 } as const
 export type Theme = keyof typeof THEMES
 
 const KEY = 'roze-theme'
 const listeners = new Set<() => void>()
-let theme: Theme = 'obsidian'
+let theme: Theme = 'roze'
 try {
   const saved = localStorage.getItem(KEY)
   if (saved && saved in THEMES) theme = saved as Theme
@@ -46,7 +46,7 @@ try {
 export function paintTheme(next: Theme | null, page: Document = document) {
   if (next) page.documentElement.dataset.theme = next
   else delete page.documentElement.dataset.theme
-  page.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEMES[next ?? 'obsidian'].swatch[0])
+  page.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEMES[next ?? 'roze'].swatch[0])
 }
 export const currentTheme = () => theme
 export function saveTheme(next: Theme) {

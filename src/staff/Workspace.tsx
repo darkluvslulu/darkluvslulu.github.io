@@ -175,9 +175,9 @@ export function Workspace({ me }: { me: Profile }) {
           {c.dm_a ? <Avatar profile={other} online={!!other && online.has(other.id)} className="size-6 text-xs" /> : c.emoji ? <span aria-hidden="true" className="w-4 shrink-0 text-center text-base leading-none">{c.emoji}</span> : <Hash aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.5} />}
           <span className={`truncate ${mark ? 'text-fg' : ''}`}>{c.dm_a ? labelOf(c) : c.name}</span>
           {other && <LiveBadge member={other.id} />}
-          {calls.has(c.id) && <span className="flex shrink-0 items-center gap-1 text-xs text-rose"><Phone aria-hidden="true" className="size-3.5" strokeWidth={1.75} />{calls.get(c.id)?.length}<span className="sr-only"> in a call</span></span>}
-          {mark === 'mention' && <span className="ml-auto grid size-5 shrink-0 place-items-center rounded-full bg-rose text-xs font-medium text-bg"><span aria-hidden="true">@</span><span className="sr-only">New messages for you</span></span>}
-          {mark === 'new' && <span className="ml-auto size-2 shrink-0 rounded-full bg-rose"><span className="sr-only">New messages</span></span>}
+          {calls.has(c.id) && <span className="flex shrink-0 items-center gap-1 text-xs text-accent"><Phone aria-hidden="true" className="size-3.5" strokeWidth={1.75} />{calls.get(c.id)?.length}<span className="sr-only"> in a call</span></span>}
+          {mark === 'mention' && <span className="ml-auto grid size-5 shrink-0 place-items-center rounded-full bg-accent text-xs font-medium text-bg"><span aria-hidden="true">@</span><span className="sr-only">New messages for you</span></span>}
+          {mark === 'new' && <span className="ml-auto size-2 shrink-0 rounded-full bg-accent"><span className="sr-only">New messages</span></span>}
         </button>
       </li>
     )
@@ -240,7 +240,7 @@ export function Workspace({ me }: { me: Profile }) {
         <div className="mt-3 space-y-1 border-t border-line pt-3">
           <button type="button" onClick={() => go({ kind: 'members' })} className={navClass(open.kind === 'members')}>
             <Users aria-hidden="true" className="size-4" strokeWidth={1.5} /> Members
-            {waiting > 0 && <span className="ml-auto text-xs text-rose">{waiting} without access</span>}
+            {waiting > 0 && <span className="ml-auto text-xs text-accent">{waiting} without access</span>}
           </button>
           <button type="button" onClick={() => go({ kind: 'account' })} className={navClass(open.kind === 'account')}>
             <Avatar profile={self} className="-ml-1 size-6 text-xs" /> <span className="-ml-1 truncate">{self.display_name}</span><span className="sr-only">, your account</span>
@@ -273,7 +273,7 @@ export function Workspace({ me }: { me: Profile }) {
         </header>
         {caller && callerText && (
           <div role="alert" className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-4 py-3 md:px-6">
-            <Phone aria-hidden="true" className="size-4 shrink-0 text-rose" strokeWidth={1.75} />
+            <Phone aria-hidden="true" className="size-4 shrink-0 text-accent" strokeWidth={1.75} />
             <p className="min-w-0 flex-1 text-sm">{callerText}</p>
             <button type="button" onClick={() => { go({ kind: 'channel', id: caller.id }); joinCall(caller.id) }} className={buttonClass()}>{busy ? 'Switch to it' : 'Join'}</button>
             <button type="button" onClick={() => setIncoming(undefined)} className="min-h-11 text-sm text-fg-muted hover:text-fg">Dismiss</button>
@@ -282,7 +282,7 @@ export function Workspace({ me }: { me: Profile }) {
         {!alerts.asked && permission() === 'default' && (
           <div className="flex flex-wrap items-center gap-x-4 border-b border-line px-4 py-1 text-sm md:px-6">
             <p className="min-w-0 flex-1 py-2 text-fg-muted">Get notified about calls and messages when you’re away or the portal is closed?</p>
-            <button type="button" onClick={() => void allowPopups()} className="min-h-11 text-rose hover:text-fg">Turn on</button>
+            <button type="button" onClick={() => void allowPopups()} className="min-h-11 text-accent hover:text-fg">Turn on</button>
             <button type="button" onClick={() => saveAlerts({ asked: true })} className="min-h-11 text-fg-muted hover:text-fg">Not now</button>
           </div>
         )}

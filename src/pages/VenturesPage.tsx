@@ -9,7 +9,6 @@ export default function VenturesPage() {
   return (
     <Page>
       <PageHero
-        eyebrow="Ventures"
         title="Six ventures. Six identities."
         intro="Each ROZE venture is independent, with its own design language and direction. Each profile states where that venture stands today, and links to it only where something is public."
       />

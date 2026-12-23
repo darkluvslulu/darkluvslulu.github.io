@@ -30,7 +30,7 @@ export function TaskBoard({ store, me, profiles }: { store: Tasks; me: Profile; 
             {projects.map((p) => <option key={p}>{p}</option>)}
           </select>
         )}
-        <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} className="size-5 accent-rose" /> Only mine</label>
+        <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} className="size-5 accent-accent" /> Only mine</label>
       </div>
       {error && <p role="alert" className="px-4 pb-3 text-sm text-[#e8b4b4] md:px-6">{error}</p>}
       <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-4 pb-6 md:grid-cols-3 md:content-stretch md:overflow-hidden md:px-6">
@@ -43,7 +43,7 @@ export function TaskBoard({ store, me, profiles }: { store: Tasks; me: Profile; 
               onDragOver={(e) => { if (e.dataTransfer.types.includes('text/roze-task')) { e.preventDefault(); setOver(status) } }}
               onDragLeave={() => setOver('')}
               onDrop={(e) => { e.preventDefault(); setOver(''); const id = e.dataTransfer.getData('text/roze-task'); if (id) void change(id, { status }) }}
-              className={`flex min-h-0 flex-col rounded-2xl border bg-bg-2 p-3 ${over === status ? 'border-rose' : 'border-line'}`}
+              className={`flex min-h-0 flex-col rounded-2xl border bg-bg-2 p-3 ${over === status ? 'border-accent' : 'border-line'}`}
             >
               <h2 className="flex items-center gap-2 px-1 pb-3 text-sm font-medium">{title} <span className="text-xs font-normal text-fg-muted">{list.length}</span></h2>
               <ul className="space-y-2 md:min-h-0 md:flex-1 md:overflow-y-auto">
@@ -51,11 +51,11 @@ export function TaskBoard({ store, me, profiles }: { store: Tasks; me: Profile; 
                   const due = t.due_on ? dueText(t.due_on) : undefined
                   const who = t.assignee_id ? people.get(t.assignee_id) : undefined
                   return (
-                    <li key={t.id} draggable onDragStart={(e) => { e.dataTransfer.setData('text/roze-task', t.id); e.dataTransfer.effectAllowed = 'move' }} className="rounded-xl border border-line bg-surface hover:border-rose-2">
+                    <li key={t.id} draggable onDragStart={(e) => { e.dataTransfer.setData('text/roze-task', t.id); e.dataTransfer.effectAllowed = 'move' }} className="rounded-xl border border-line bg-surface hover:border-accent-2">
                       <button type="button" onClick={() => setEditing(t)} className="block w-full p-3 pb-2 text-left">
                         <span className={`block text-sm [overflow-wrap:anywhere] ${status === 'done' ? 'text-fg-muted line-through' : ''}`}>{t.title}</span>
                         <span className="mt-2 flex items-center gap-2 text-xs text-fg-muted">
-                          {t.project && <span className="truncate rounded-full bg-rose/15 px-2 py-0.5 text-rose">{t.project}</span>}
+                          {t.project && <span className="truncate rounded-full bg-accent/15 px-2 py-0.5 text-accent">{t.project}</span>}
                           {due && <span className={`flex shrink-0 items-center gap-1 ${due.late && status !== 'done' ? 'text-[#f0a3ab]' : ''}`}><CalendarDays aria-hidden="true" className="size-3.5" strokeWidth={1.5} />{due.text}{due.late && status !== 'done' && <span className="sr-only"> (late)</span>}</span>}
                           {who && <span className="ml-auto flex min-w-0 items-center gap-1.5"><span className="truncate">{who.display_name}</span><Avatar profile={who} className="size-6 text-xs" /></span>}
                         </span>

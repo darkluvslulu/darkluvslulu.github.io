@@ -40,7 +40,7 @@ export function MembersPanel({ me, profiles, online, onMessage, onChange }: { me
               <p className="truncate text-sm font-medium"><button type="button" onClick={() => showProfile(p.id)} className="min-h-6 hover:underline">{p.display_name}</button>{p.id === me.id && <span className="text-fg-muted"> (you)</span>} <LiveBadge member={p.id} /></p>
               <p className="text-xs text-fg-muted">{!p.active ? 'No access' : p.role === 'admin' ? 'Admin' : 'Staff'}{p.active && online.has(p.id) && ' · Online'}{p.status && ` · ${p.status}`}</p>
             </div>
-            {p.active && p.id !== me.id && <button type="button" className={`${button} text-rose`} onClick={() => onMessage(p.id)}>Message</button>}
+            {p.active && p.id !== me.id && <button type="button" className={`${button} text-accent`} onClick={() => onMessage(p.id)}>Message</button>}
             {isAdmin && p.id !== me.id && (p.active ? (
               <>
                 {p.role === 'staff'
@@ -49,7 +49,7 @@ export function MembersPanel({ me, profiles, online, onMessage, onChange }: { me
                 <button type="button" disabled={busy} className={button} onClick={() => void set(p, 'staff', false, `Remove ${p.display_name}’s access? You can give it back later.`)}>Remove access</button>
               </>
             ) : (
-              <button type="button" disabled={busy} className={`${button} text-rose`} onClick={() => void set(p, 'staff', true)}>Give access</button>
+              <button type="button" disabled={busy} className={`${button} text-accent`} onClick={() => void set(p, 'staff', true)}>Give access</button>
             ))}
           </li>
         ))}
@@ -132,7 +132,7 @@ function AlertSettings() {
   const { sound, popups } = useAlerts()
   const allowed = permission()
   const row = 'flex min-h-11 items-center gap-3 text-sm'
-  const box = 'size-5 shrink-0 accent-rose'
+  const box = 'size-5 shrink-0 accent-accent'
   return (
     <fieldset>
       <legend className="mb-3 text-xl">Alerts on this device</legend>

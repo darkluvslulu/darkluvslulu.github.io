@@ -13,7 +13,6 @@ export default function ContactPage() {
   return (
     <Page>
       <PageHero
-        eyebrow="Contact"
         title="Let’s talk."
         intro="Have an opportunity, question or idea worth exploring? Tell us a little about it and we’ll read every message."
       />

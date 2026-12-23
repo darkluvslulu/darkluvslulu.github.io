@@ -67,7 +67,7 @@ export function CallSettings({ room, people, onClose }: { room: Room; people: Re
             return (
               <label key={id} className="flex min-h-11 items-center gap-3 text-sm">
                 <span className="w-28 truncate">{people.get(id)?.display_name ?? 'Member'}</span>
-                <input type="range" min={0} max={100} value={percent} onChange={(e) => saveVoice({ volumes: { ...volumes, [id]: Number(e.target.value) / 100 } })} className="min-w-0 flex-1 accent-rose" />
+                <input type="range" min={0} max={100} value={percent} onChange={(e) => saveVoice({ volumes: { ...volumes, [id]: Number(e.target.value) / 100 } })} className="min-w-0 flex-1 accent-accent" />
                 <span className="w-10 text-right text-xs text-fg-muted tabular-nums">{percent}%</span>
               </label>
             )

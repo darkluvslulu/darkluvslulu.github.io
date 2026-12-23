@@ -39,8 +39,8 @@ export function HomePanel({ me, profiles, online, calls, streams, twitchProblem,
         <h2 className="text-3xl md:text-4xl">{greeting()}, {me.display_name}.</h2>
         <div className="mt-8 grid gap-4 md:mt-10 md:grid-cols-2">
           {calls.map((c) => (
-            <div key={c.id} className="flex items-center gap-4 rounded-2xl border border-rose-2 bg-rose/10 p-5 md:col-span-2">
-              <Phone aria-hidden="true" className="size-5 shrink-0 text-rose" strokeWidth={1.75} />
+            <div key={c.id} className="flex items-center gap-4 rounded-2xl border border-accent-2 bg-accent/10 p-5 md:col-span-2">
+              <Phone aria-hidden="true" className="size-5 shrink-0 text-accent" strokeWidth={1.75} />
               <p className="min-w-0 flex-1 text-sm"><span className="font-medium">Call in {c.label}</span><span className="block truncate text-fg-muted">{c.members.map((id) => people.get(id)?.display_name ?? 'Member').join(', ')}</span></p>
               {c.joined ? <span className="text-sm text-fg-muted">You’re in it</span> : <button type="button" onClick={() => onJoin(c.id)} className={buttonClass()}>Join</button>}
             </div>
@@ -53,14 +53,14 @@ export function HomePanel({ me, profiles, online, calls, streams, twitchProblem,
             <p className="text-sm text-fg-muted md:col-span-2">LIVE badges aren’t running yet: {twitchProblem === 503 ? 'the Twitch client ID or secret in Supabase is missing or was refused.' : 'the super-api function in Supabase needs its latest code.'} Only admins see this.</p>
           )}
           <Announcements me={me} people={people} />
-          <Card title="Your tasks" extra={<button type="button" onClick={onTasks} className="min-h-11 text-sm text-rose hover:text-fg">Open board</button>}>
+          <Card title="Your tasks" extra={<button type="button" onClick={onTasks} className="min-h-11 text-sm text-accent hover:text-fg">Open board</button>}>
             {todo.length === 0 && <p className="text-sm text-fg-muted">{store.error || (store.tasks ? 'Nothing assigned to you right now.' : 'Loading…')}</p>}
             <ul className="divide-y divide-line">
               {todo.slice(0, 6).map((t) => {
                 const due = t.due_on ? dueText(t.due_on) : undefined
                 return (
                   <li key={t.id} className="flex min-h-11 items-center gap-3 py-1 text-sm">
-                    <input type="checkbox" checked={false} aria-label={`Mark “${t.title}” done`} onChange={() => void store.change(t.id, { status: 'done' })} className="size-5 shrink-0 accent-rose" />
+                    <input type="checkbox" checked={false} aria-label={`Mark “${t.title}” done`} onChange={() => void store.change(t.id, { status: 'done' })} className="size-5 shrink-0 accent-accent" />
                     <span className="min-w-0 flex-1 truncate">{t.title}</span>
                     {due && <span className={`shrink-0 text-xs ${due.late ? 'text-[#f0a3ab]' : 'text-fg-muted'}`}>{due.late && 'Late · '}{due.text}</span>}
                   </li>
@@ -133,11 +133,11 @@ function Announcements({ me, people }: { me: Profile; people: ReadonlyMap<string
   }
 
   return (
-    <Card wide title="Announcements" extra={isAdmin && !writing && <button type="button" onClick={() => setWriting(true)} className="min-h-11 text-sm text-rose hover:text-fg">Write one</button>}>
+    <Card wide title="Announcements" extra={isAdmin && !writing && <button type="button" onClick={() => setWriting(true)} className="min-h-11 text-sm text-accent hover:text-fg">Write one</button>}>
       {error && <p role="alert" className="mb-3 text-sm text-[#e8b4b4]">{error}</p>}
       {writing && (
         <form onSubmit={(e) => void publish(e)} className="mb-5">
-          <textarea name="announcement" aria-label="Announcement" autoFocus required maxLength={2000} rows={3} className="block w-full resize-y rounded-xl border border-line bg-bg p-3 text-base focus:border-rose focus-visible:outline-none" />
+          <textarea name="announcement" aria-label="Announcement" autoFocus required maxLength={2000} rows={3} className="block w-full resize-y rounded-xl border border-line bg-bg p-3 text-base focus:border-accent focus-visible:outline-none" />
           <div className="mt-3 flex gap-4"><button type="submit" className={buttonClass()}>Post</button><button type="button" onClick={() => setWriting(false)} className="min-h-11 text-sm text-fg-muted hover:text-fg">Cancel</button></div>
         </form>
       )}

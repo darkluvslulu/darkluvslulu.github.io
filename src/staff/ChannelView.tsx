@@ -268,7 +268,7 @@ export function ChannelView({ channel, label, me, profiles, target }: { channel:
       {pins.length > 0 && (
         <div className="relative shrink-0 border-b border-line">
           <button type="button" aria-expanded={showPins} onClick={() => setShowPins(!showPins)} className="flex min-h-11 w-full items-center gap-2 px-4 text-left text-xs text-fg-muted hover:text-fg md:px-6">
-            <Pin aria-hidden="true" className="size-3.5 shrink-0 text-rose" strokeWidth={1.75} />
+            <Pin aria-hidden="true" className="size-3.5 shrink-0 text-accent" strokeWidth={1.75} />
             <span className="shrink-0">{pins.length} pinned</span>
             {!showPins && pins[0] && <span className="min-w-0 truncate">· {preview(pins[0])}</span>}
             <ChevronDown aria-hidden="true" className={`ml-auto size-4 shrink-0 ${showPins ? 'rotate-180' : ''}`} strokeWidth={1.5} />
@@ -287,7 +287,7 @@ export function ChannelView({ channel, label, me, profiles, target }: { channel:
         onScroll={(e) => { const t = e.currentTarget; atBottom.current = t.scrollHeight - t.scrollTop - t.clientHeight < 80 }}
         className="min-h-0 flex-1 overflow-y-auto px-4 py-6 md:px-6"
       >
-        {hasOlder && <button type="button" onClick={() => void loadOlder()} className="mx-auto mb-6 block min-h-11 text-xs text-rose hover:text-fg">Load older messages</button>}
+        {hasOlder && <button type="button" onClick={() => void loadOlder()} className="mx-auto mb-6 block min-h-11 text-xs text-accent hover:text-fg">Load older messages</button>}
         {messages === undefined && !error && <p role="status" className="text-sm text-fg-muted">Loading messages…</p>}
         {messages?.length === 0 && <p className="text-sm text-fg-muted">Nothing here yet. Say hello.</p>}
         <ol role="log" aria-label={`Messages in ${label}`}>
@@ -338,7 +338,7 @@ export function ChannelView({ channel, label, me, profiles, target }: { channel:
             <button type="button" aria-label="Cancel reply" onClick={() => setReplyTo(undefined)} className="grid size-9 shrink-0 place-items-center hover:text-fg"><X aria-hidden="true" className="size-4" strokeWidth={1.5} /></button>
           </p>
         )}
-        <div className={`relative flex items-end gap-2 rounded-card border bg-bg-2 p-2 focus-within:border-rose-2 ${dragging ? 'border-rose' : 'border-line'}`}>
+        <div className={`relative flex items-end gap-2 rounded-card border bg-bg-2 p-2 focus-within:border-accent-2 ${dragging ? 'border-accent' : 'border-line'}`}>
           {names.length > 0 && <MentionBox names={names} active={active} onPick={mention} />}
           <input ref={picker} type="file" accept={ACCEPT} multiple hidden onChange={(e) => { attach([...(e.target.files ?? [])]); e.target.value = '' }} />
           <button type="button" aria-label="Add pictures or videos" disabled={sending} onClick={() => picker.current?.click()} className="grid size-11 shrink-0 place-items-center rounded-full text-fg-muted hover:text-fg disabled:opacity-40">

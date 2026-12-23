@@ -50,10 +50,10 @@ export function LoginForm({ initialError }: { initialError: string }) {
     </form>
     {/* Keep this accurate: admins can see emails and messages in Supabase, so never claim otherwise. */}
     <div className="mt-10 flex gap-3 border-t border-line pt-6 text-xs leading-relaxed text-fg-muted">
-      <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-rose" strokeWidth={1.5} />
+      <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" strokeWidth={1.5} />
       <p>
         <span className="font-medium text-fg">Your privacy.</span> The only personal detail we ask for is your email, so you can sign in. Other members never see it, and ROZE never sees your password. Your connection is encrypted, and there are no ads or trackers here.{' '}
-        <a href={`${import.meta.env.BASE_URL}privacy/`} className="text-rose underline underline-offset-2 hover:text-fg">Privacy policy</a>
+        <a href={`${import.meta.env.BASE_URL}privacy/`} className="text-accent underline underline-offset-2 hover:text-fg">Privacy policy</a>
       </p>
     </div>
     </>

@@ -33,7 +33,7 @@ export function SearchPanel({ me, channels, profiles, onOpen }: { me: Profile; c
   return (
     <div className="flex-1 overflow-y-auto p-4 md:p-6">
       <form role="search" onSubmit={(e) => void submit(e)} className="flex max-w-3xl flex-wrap gap-3">
-        <input name="words" type="search" aria-label="Words to find" placeholder="Search messages" autoFocus maxLength={100} className="min-h-12 min-w-48 flex-1 rounded-xl border border-line bg-bg px-4 text-base focus:border-rose focus-visible:outline-none" />
+        <input name="words" type="search" aria-label="Words to find" placeholder="Search messages" autoFocus maxLength={100} className="min-h-12 min-w-48 flex-1 rounded-xl border border-line bg-bg px-4 text-base focus:border-accent focus-visible:outline-none" />
         <select name="from" aria-label="From" className="min-h-12 rounded-xl border border-line bg-bg px-3 text-sm"><option value="">From anyone</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.display_name}</option>)}</select>
         <button type="submit" disabled={busy} className={`${buttonClass()} disabled:opacity-60`}><Search aria-hidden="true" className="size-4" strokeWidth={1.75} /> Search</button>
       </form>

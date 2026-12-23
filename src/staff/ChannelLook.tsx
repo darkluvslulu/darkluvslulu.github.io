@@ -52,7 +52,7 @@ function LookDialog({ channel, onClose, onDone }: { channel: Channel; onClose: (
           </div>
         </div>
         <div>
-          <label className="mb-3 flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" checked={hue !== null} onChange={(e) => setHue(e.target.checked ? 280 : null)} className="size-5 accent-rose" /> Give it a colour</label>
+          <label className="mb-3 flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" checked={hue !== null} onChange={(e) => setHue(e.target.checked ? 280 : null)} className="size-5 accent-accent" /> Give it a colour</label>
           {hue !== null && <HueSlider label="Colour" value={hue} onChange={setHue} />}
         </div>
         <TextField label="Description" name="channel-description" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={200} />

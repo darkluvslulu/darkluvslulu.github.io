@@ -235,7 +235,7 @@ export default function Call({ channel, label, me: myId, profiles, big, onResize
       {phone.tip && (
         <p className="flex shrink-0 items-center gap-3 px-4 pt-2 text-xs text-fg-muted">
           <span className="min-w-0 flex-1">{phone.tip}</span>
-          <button type="button" onClick={phone.dismiss} className="min-h-11 shrink-0 text-rose hover:text-fg">Got it</button>
+          <button type="button" onClick={phone.dismiss} className="min-h-11 shrink-0 text-accent hover:text-fg">Got it</button>
         </p>
       )}
       {voice.pushToTalk && <p className="pt-2 text-center text-xs text-fg-muted">{me.isMicrophoneEnabled ? 'You’re talking' : `Hold ${keyName(voice.talkKey)} to talk`}</p>}
@@ -264,7 +264,7 @@ export default function Call({ channel, label, me: myId, profiles, big, onResize
         <button type="button" aria-haspopup="dialog" aria-expanded={open === 'reactions'} aria-label="Reactions and sounds" title="Reactions and sounds" onClick={() => setOpen(open === 'reactions' ? undefined : 'reactions')} className={open === 'reactions' ? lit : quiet}><Smile {...icon} /></button>
         <button type="button" aria-pressed={handUp} aria-label="Raise hand" title={handUp ? 'Lower your hand' : 'Raise your hand'} onClick={() => signals.raise(!handUp)} className={handUp ? lit : quiet}><Hand {...icon} /></button>
         <button type="button" aria-haspopup="dialog" aria-expanded={open === 'settings'} aria-label="Call settings" title="Call settings" onClick={() => setOpen(open === 'settings' ? undefined : 'settings')} className={open === 'settings' ? lit : quiet}><Settings {...icon} /></button>
-        {!room.canPlaybackAudio && <button type="button" onClick={() => void room.startAudio()} className="min-h-11 px-2 text-sm text-rose hover:text-fg">Turn on sound</button>}
+        {!room.canPlaybackAudio && <button type="button" onClick={() => void room.startAudio()} className="min-h-11 px-2 text-sm text-accent hover:text-fg">Turn on sound</button>}
         <button type="button" aria-label="Leave call" title="Leave" onClick={() => void room.disconnect()} className="grid h-11 w-14 shrink-0 place-items-center rounded-full bg-[#b3404e] text-white hover:bg-[#c74d5c] sm:h-12 sm:w-16">
           <PhoneOff {...icon} />
         </button>
@@ -279,7 +279,7 @@ export default function Call({ channel, label, me: myId, profiles, big, onResize
         <>
           <p className="flex shrink-0 items-center gap-4 border-b border-line bg-deep px-4 text-sm text-fg-muted md:px-6">
             <span className="min-w-0 flex-1 truncate">Your call in {label} is in its own window.</span>
-            <button type="button" onClick={pop.close} className="min-h-11 text-rose hover:text-fg">Bring it back</button>
+            <button type="button" onClick={pop.close} className="min-h-11 text-accent hover:text-fg">Bring it back</button>
           </p>
           {createPortal(<section aria-label={`Call in ${label}`} className="relative isolate flex min-h-0 flex-1 flex-col bg-deep">{panel}</section>, popped.document.body)}
         </>

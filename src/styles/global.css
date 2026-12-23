@@ -1,6 +1,5 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/manrope/wght.css';
-@import '@fontsource-variable/inter/wght.css';
+@import '@fontsource-variable/geist/wght.css';
 
 /* ---------------------------------------------------------------
    ROZE design tokens. Components use these via Tailwind utilities
@@ -8,39 +7,40 @@
    --------------------------------------------------------------- */
 @theme {
   /* colour */
-  --color-bg: #101014;
-  --color-bg-2: #17161b;
-  --color-surface: #201e24;
-  --color-fg: #f0edf0;
-  --color-fg-muted: #a8a2aa;
-  --color-rose: #bca6c5;
-  --color-rose-2: #89748f;
-  --color-line: #302c33;
-  --color-highlight: #d8c7dc;
-  --color-deep: #0b0b0e;
+  --color-bg: #000;
+  --color-bg-2: #09090b;
+  --color-surface: #131316;
+  --color-fg: #f4f4f5;
+  --color-fg-muted: #a1a1aa;
+  --color-accent: #a78bfa;
+  --color-accent-2: #6e59b8;
+  --color-line: #18181b;
+  --color-edge: #2a2a30; /* controls: inputs and outlined buttons */
+  --color-highlight: #ddd6fe;
+  --color-deep: #000;
 
   /* typography */
-  --font-display: 'Manrope Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
-  --text-eyebrow: 0.75rem;
-  --text-eyebrow--letter-spacing: 0.18em;
-  --text-display: clamp(2.75rem, 1.6rem + 5.2vw, 6.5rem);
-  --text-display--line-height: 1.02;
-  --text-display--letter-spacing: -0.035em;
-  --text-title: clamp(2rem, 1.4rem + 2.6vw, 3.75rem);
+  --font-display: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --text-eyebrow: 0.8125rem;
+  --text-display: clamp(2.75rem, 1.5rem + 5vw, 6rem);
+  --text-display--line-height: 1;
+  --text-display--letter-spacing: -0.045em;
+  --text-title: clamp(1.875rem, 1.4rem + 1.9vw, 3.125rem);
   --text-title--line-height: 1.08;
-  --text-title--letter-spacing: -0.025em;
-  --text-lead: clamp(1.0625rem, 0.98rem + 0.4vw, 1.3125rem);
+  --text-title--letter-spacing: -0.035em;
+  --text-lead: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem);
   --text-lead--line-height: 1.6;
 
   /* spacing scale additions */
-  --spacing-section: clamp(5rem, 3.5rem + 7vw, 10rem);
+  --spacing-section: clamp(4.5rem, 3rem + 6vw, 8.5rem);
   --spacing-gutter: clamp(1.25rem, 0.6rem + 2.8vw, 3rem);
-  --container-content: 80rem;
+  --container-content: 76rem;
   --container-prose: 40rem;
 
   /* radii */
-  --radius-card: 1.25rem;
+  --radius-card: 0.875rem;
+  --radius-control: 0.625rem;
   --radius-pill: 999px;
 
   /* shadows */
@@ -48,7 +48,7 @@
 
   /* motion */
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
-  --duration-base: 300ms;
+  --duration-base: 200ms;
 
   /* breakpoints (Tailwind defaults made explicit) */
   --breakpoint-sm: 40rem;
@@ -61,16 +61,18 @@
 /* Staff portal themes. The public site always uses the colours above. */
 [data-theme='sora'] {
   --color-bg: #0d0f1f; --color-bg-2: #131630; --color-surface: #1c2040; --color-deep: #080a16;
-  --color-fg: #eeeefb; --color-fg-muted: #a5a8cc; --color-rose: #c8a9f4; --color-rose-2: #8474b5;
-  --color-line: #2a2e55; --color-highlight: #dccdfa;
+  --color-fg: #eeeefb; --color-fg-muted: #a5a8cc; --color-accent: #c8a9f4; --color-accent-2: #8474b5;
+  --color-line: #2a2e55; --color-edge: #3a3f70; --color-highlight: #dccdfa;
 }
-[data-theme='black'] {
-  --color-bg: #000; --color-bg-2: #0b0a0d; --color-surface: #17151a; --color-deep: #000; --color-line: #29262d;
+[data-theme='obsidian'] {
+  --color-bg: #101014; --color-bg-2: #17161b; --color-surface: #201e24; --color-deep: #0b0b0e;
+  --color-fg: #f0edf0; --color-fg-muted: #a8a2aa; --color-accent: #bca6c5; --color-accent-2: #89748f;
+  --color-line: #302c33; --color-edge: #3f3a43; --color-highlight: #d8c7dc;
 }
 [data-theme='rose'] {
   --color-bg: #170c12; --color-bg-2: #1f1119; --color-surface: #2b1823; --color-deep: #0f070b;
-  --color-fg: #f7ecf1; --color-fg-muted: #b9a0ab; --color-rose: #e5a3bd; --color-rose-2: #a8647f;
-  --color-line: #3f2532; --color-highlight: #f3cfdc;
+  --color-fg: #f7ecf1; --color-fg-muted: #b9a0ab; --color-accent: #e5a3bd; --color-accent-2: #a8647f;
+  --color-line: #3f2532; --color-edge: #583546; --color-highlight: #f3cfdc;
 }
 
 /* The colours written into index.html for the first frame would otherwise win. */
@@ -90,7 +92,6 @@
   }
   body {
     @apply bg-bg font-sans text-fg antialiased;
-    font-feature-settings: 'cv11', 'ss01';
     text-rendering: optimizeLegibility;
   }
   h1, h2, h3, h4 {
@@ -99,9 +100,9 @@
     text-wrap: balance;
   }
   p { text-wrap: pretty; }
-  ::selection { background: var(--color-rose-2); color: var(--color-fg); }
+  ::selection { background: var(--color-accent-2); color: var(--color-fg); }
   :focus-visible {
-    outline: 2px solid var(--color-rose);
+    outline: 2px solid var(--color-accent);
     outline-offset: 3px;
     border-radius: 4px;
   }
@@ -119,7 +120,7 @@
     @apply mx-auto w-full max-w-(--container-content) px-(--spacing-gutter);
   }
   .eyebrow {
-    @apply font-sans text-eyebrow font-medium uppercase text-rose;
+    @apply font-sans text-eyebrow font-medium text-fg-muted;
   }
   .link-underline {
     position: relative;

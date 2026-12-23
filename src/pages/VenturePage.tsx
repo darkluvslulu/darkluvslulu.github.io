@@ -32,10 +32,10 @@ export default function VenturePage() {
                 All ventures
               </Link>
             </m.div>
-            <m.p variants={fadeUp} className="mt-10 text-xs font-medium uppercase tracking-[0.18em]" style={{ color: t.accent }}>
+            <m.p variants={fadeUp} className="mt-10 text-xs font-medium uppercase tracking-[0.08em]" style={{ color: t.accent }}>
               {v.category}
             </m.p>
-            <m.h1 variants={fadeUp} className="mt-5 font-display text-display font-semibold tracking-[0.08em]" style={{ color: t.fg }}>
+            <m.h1 variants={fadeUp} className="mt-5 font-display text-display font-semibold" style={{ color: t.fg }}>
               {v.name}
             </m.h1>
             <m.p variants={fadeUp} className="mt-6 max-w-2xl text-lead" style={{ color: t.muted }}>
@@ -54,18 +54,18 @@ export default function VenturePage() {
           <Reveal className="md:col-span-4 md:col-start-9" delay={0.1}>
             <dl className="divide-y rounded-card border" style={{ borderColor: `${t.fg}1f`, background: t.surface, ['--tw-divide-color' as string]: `${t.fg}1f` }}>
               <div className="p-6">
-                <dt className="text-xs uppercase tracking-[0.16em]" style={{ color: t.muted }}>Status</dt>
+                <dt className="text-xs " style={{ color: t.muted }}>Status</dt>
                 <dd className="mt-3"><StatusBadge status={v.status} accent={t.accent} /></dd>
                 <dd className="mt-3 text-sm" style={{ color: t.muted }}>{v.statusNote}</dd>
               </div>
               {v.facts?.map((f) => (
                 <div key={f.label} className="flex items-baseline justify-between gap-4 px-6 py-4" style={{ borderColor: `${t.fg}1f` }}>
-                  <dt className="text-xs uppercase tracking-[0.16em]" style={{ color: t.muted }}>{f.label}</dt>
+                  <dt className="text-xs " style={{ color: t.muted }}>{f.label}</dt>
                   <dd className="text-right text-sm" style={{ color: t.fg }}>{f.value}</dd>
                 </div>
               ))}
               <div className="p-6" style={{ borderColor: `${t.fg}1f` }}>
-                <dt className="text-xs uppercase tracking-[0.16em]" style={{ color: t.muted }}>Links</dt>
+                <dt className="text-xs " style={{ color: t.muted }}>Links</dt>
                 <dd className="mt-3 text-sm" style={{ color: t.muted }}>
                   {v.links.length === 0 ? (
                     v.linksEmpty ?? 'No public links yet.'
@@ -136,10 +136,9 @@ export default function VenturePage() {
         )}
       </article>
 
-      <section className="bg-bg-2" aria-labelledby="related-title">
+      <section aria-labelledby="related-title">
         <div className="container-page py-(--spacing-section)">
-          <p className="eyebrow">Also from ROZE</p>
-          <h2 id="related-title" className="mt-5 text-title">Related ventures</h2>
+          <h2 id="related-title" className="text-title">Related ventures</h2>
           <ul className="mt-12 grid gap-5 md:grid-cols-2">
             {related.map((r) => (
               <li key={r.slug}><VentureCard venture={r} /></li>

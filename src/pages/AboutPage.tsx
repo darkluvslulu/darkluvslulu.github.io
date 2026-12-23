@@ -44,13 +44,12 @@ export default function AboutPage() {
   return (
     <Page>
       <PageHero
-        eyebrow="About"
         title="One group. Many directions."
         intro="ROZE Group is the independent parent behind a small portfolio of ventures across technology, security, productivity, community, gaming and entertainment."
       />
-      <section className="border-t border-line">
-        <div className="container-page py-(--spacing-section)">
-          <div className="divide-y divide-line border-y border-line">
+      <section>
+        <div className="container-page pb-(--spacing-section)">
+          <div className="divide-y divide-line border-t border-line">
             {blocks.map((b) => (
               <Reveal key={b.title} as="article" className="grid gap-6 py-12 md:grid-cols-12 md:py-16">
                 <h2 className="text-2xl md:col-span-4 md:text-3xl">{b.title}</h2>

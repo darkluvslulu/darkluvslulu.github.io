@@ -13,9 +13,21 @@ export const site = {
 } as const
 
 export const nav = [
+  { to: '/', label: 'Home' },
   { to: '/about', label: 'About' },
   { to: '/ventures', label: 'Ventures' },
-  { to: '/contact', label: 'Contact' },
+  { to: '/team', label: 'Staff' },
+  { to: '/community', label: 'Community' },
+  { to: '/calls', label: 'Calls' },
+] as const
+
+/** Shown on the community page and in the portal. */
+export const guidelines = [
+  { title: 'Respect people.', body: 'Disagree with ideas, not with the person. No harassment, hate or threats, in public or in direct messages.' },
+  { title: 'Keep private things private.', body: 'What is said in a private channel or call stays there. Don’t record a call or share someone’s details without asking.' },
+  { title: 'Be who you say you are.', body: 'Use a name people know you by, and never pose as another member or as staff.' },
+  { title: 'Keep it safe.', body: 'No malware, scams, stolen files or illegal content. Security work belongs on systems you’re allowed to test.' },
+  { title: 'Report, don’t retaliate.', body: 'If something is wrong, use Report on the message or profile. Admins see it; the person you report doesn’t.' },
 ] as const
 
 export const principles = [

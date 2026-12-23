@@ -93,7 +93,7 @@ export function MessageItem({ message, previous, people, me, parent, reactions, 
   return (
     <li id={`message-${message.id}`} className={fresh ? 'message-in' : undefined}>
       {newDay && <p className="my-6 text-center text-xs text-fg-muted first:mt-0">{day.format(at)}</p>}
-      <div className={`group relative flex gap-3 rounded-lg px-3 py-1 hover:bg-bg-2 ${flash ? 'bg-rose/15' : ''} ${grouped ? '' : 'mt-3'}`}>
+      <div className={`group relative flex gap-3 rounded-lg px-3 py-1 hover:bg-bg-2 ${flash ? 'bg-accent/15' : ''} ${grouped ? '' : 'mt-3'}`}>
         {grouped ? <span className="w-9 shrink-0" /> : profile
           // The name beside it is the same button for keyboards and screen readers.
           ? <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => showProfile(profile.id)} className="mt-0.5 self-start rounded-full"><Avatar profile={profile} className="size-9 text-sm" /></button>
@@ -113,7 +113,7 @@ export function MessageItem({ message, previous, people, me, parent, reactions, 
                 : <span className="text-sm font-medium text-highlight">{author}</span>}
               <LiveBadge member={profile?.id} />
               <time dateTime={message.created_at} className="text-xs text-fg-muted">{time.format(at)}</time>
-              {message.pinned_at && <Pin aria-label="Pinned" className="size-3 self-center text-rose" strokeWidth={1.75} />}
+              {message.pinned_at && <Pin aria-label="Pinned" className="size-3 self-center text-accent" strokeWidth={1.75} />}
             </p>
           )}
           {message.media_path && message.media_type && message.media_width && message.media_height && (
@@ -126,9 +126,9 @@ export function MessageItem({ message, previous, people, me, parent, reactions, 
             </div>
           ) : (
             <div className="py-1">
-              <textarea aria-label="Edit message" autoFocus value={draft} maxLength={4000} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKeyDown} className="field-sizing-content block max-h-60 w-full resize-none rounded-lg border border-line bg-bg p-3 text-base focus:border-rose focus-visible:outline-none" />
+              <textarea aria-label="Edit message" autoFocus value={draft} maxLength={4000} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKeyDown} className="field-sizing-content block max-h-60 w-full resize-none rounded-lg border border-line bg-bg p-3 text-base focus:border-accent focus-visible:outline-none" />
               <div className="mt-1 flex gap-4">
-                <button type="button" disabled={busy || (!draft.trim() && !message.media_path)} onClick={() => void save()} className={`${action} text-rose disabled:opacity-50`}>Save</button>
+                <button type="button" disabled={busy || (!draft.trim() && !message.media_path)} onClick={() => void save()} className={`${action} text-accent disabled:opacity-50`}>Save</button>
                 <button type="button" onClick={() => setDraft(undefined)} className={action}>Cancel</button>
               </div>
             </div>
@@ -140,7 +140,7 @@ export function MessageItem({ message, previous, people, me, parent, reactions, 
                 const list = who.map((r) => nameOf(r.user_id)).join(', ')
                 return (
                   <li key={emoji}>
-                    <button type="button" aria-pressed={own} aria-label={`${emoji} from ${list}`} title={list} onClick={() => onReact(emoji)} className={`flex min-h-8 items-center gap-1.5 rounded-full border px-2.5 text-sm ${own ? 'border-rose bg-rose/15' : 'border-line bg-bg-2 hover:border-rose-2'}`}>
+                    <button type="button" aria-pressed={own} aria-label={`${emoji} from ${list}`} title={list} onClick={() => onReact(emoji)} className={`flex min-h-8 items-center gap-1.5 rounded-full border px-2.5 text-sm ${own ? 'border-accent bg-accent/15' : 'border-line bg-bg-2 hover:border-accent-2'}`}>
                       <span className="reaction-pop">{emoji}</span><span className="text-xs text-fg-muted tabular-nums">{who.length}</span>
                     </button>
                   </li>

@@ -1,27 +1,22 @@
 import { Link } from 'react-router'
 import type { Venture } from '../../types/venture'
 import { Arrow } from '../ui/Button'
+import { StatusBadge } from '../ui/StatusBadge'
 
-/** Editorial index row used on the homepage. */
-export function VentureRow({ venture, index }: { venture: Venture; index: number }) {
+export function VentureRow({ venture, active, onPoint }: { venture: Venture; active: boolean; onPoint: () => void }) {
   return (
     <Link
       to={`/ventures/${venture.slug}`}
-      className="group grid grid-cols-[2.5rem_1fr_auto] items-baseline gap-x-4 gap-y-2 border-t border-line py-7 md:grid-cols-[4rem_14rem_1fr_11rem_auto] md:py-9"
+      onPointerEnter={onPoint}
+      onFocus={onPoint}
+      className="group flex items-start gap-5 border-b border-line py-6"
     >
-      <span className="font-sans text-xs tabular-nums text-fg-muted">{String(index + 1).padStart(2, '0')}</span>
-      <span className="flex items-center gap-3">
-        <span aria-hidden="true" className="size-2 rounded-full" style={{ background: venture.theme.accent }} />
-        <span className="font-display text-xl font-semibold tracking-[0.14em] text-fg group-hover:text-highlight md:text-2xl">
-          {venture.name}
-        </span>
+      <span className="min-w-0 flex-1">
+        <span className={`block text-2xl font-medium tracking-tight transition-colors duration-(--duration-base) ${active ? 'text-fg' : 'text-fg lg:text-fg-muted'}`}>{venture.name}</span>
+        <span className="mt-1.5 block text-fg-muted">{venture.summary}</span>
+        <span className="mt-3 block"><StatusBadge status={venture.status} accent={venture.theme.accent} /></span>
       </span>
-      <span className="col-start-2 col-end-4 text-sm text-fg-muted md:col-auto md:text-base">{venture.summary}</span>
-      <span className="col-start-2 text-xs uppercase tracking-[0.14em] text-rose-2 md:col-auto">{venture.category}</span>
-      <span className="col-start-3 row-start-1 justify-self-end text-fg-muted group-hover:text-rose md:col-auto md:row-auto">
-        <Arrow />
-        <span className="sr-only">View {venture.name}</span>
-      </span>
+      <span className="mt-2 text-fg-muted group-hover:text-fg"><Arrow /></span>
     </Link>
   )
 }

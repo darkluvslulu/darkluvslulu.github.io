@@ -3,7 +3,6 @@ import { Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { LazyMotion, MotionConfig, m } from 'framer-motion'
 import { Header } from '../navigation/Header'
 import { Footer } from '../navigation/Footer'
-import { Snowfall } from './Snowfall'
 import { useInspectDeterrent } from '../../hooks/useInspectDeterrent'
 import { ease } from '../../lib/motion'
 import { isFirstPaint, markPainted } from '../../lib/firstPaint'
@@ -25,7 +24,6 @@ export function RootLayout() {
           Skip to content
         </a>
         <Header />
-        <Snowfall />
         <m.main
           id="main"
           tabIndex={-1}

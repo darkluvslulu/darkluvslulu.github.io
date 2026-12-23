@@ -26,7 +26,7 @@ export function ThemePicker() {
           return (
             <label key={key} className="group relative cursor-pointer text-center text-xs text-fg-muted has-checked:text-fg">
               <input type="radio" name="theme" checked={theme === key} onChange={() => saveTheme(key)} className="peer sr-only" />
-              <span className="relative mb-2 block h-20 overflow-hidden rounded-xl border border-line group-has-checked:border-rose peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-rose" style={{ background: back }}>
+              <span className="relative mb-2 block h-20 overflow-hidden rounded-xl border border-line group-has-checked:border-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent" style={{ background: back }}>
                 <span className="absolute inset-y-0 left-0 w-1/3" style={{ background: surface }} />
                 <span className="absolute right-3 bottom-3 h-2 w-1/3 rounded-full" style={{ background: accent }} />
                 {theme === key && <Check aria-hidden="true" className="absolute top-2 right-2 size-4" style={{ color: accent }} strokeWidth={2.5} />}
@@ -94,7 +94,7 @@ export function ProfileEditor({ me, onChange }: { me: Profile; onChange: () => v
             {(Object.keys(BANNERS) as Banner[]).map((key) => (
               <label key={key} className="relative cursor-pointer text-center text-xs text-fg-muted has-checked:text-fg">
                 <input type="radio" name="banner" checked={banner === key} onChange={() => setBanner(key)} className="peer sr-only" />
-                <span className="mb-1.5 block rounded-xl border-2 border-transparent p-0.5 peer-checked:border-fg peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-rose"><span className="block h-11 rounded-lg" style={bannerStyle(hue, key)} /></span>
+                <span className="mb-1.5 block rounded-xl border-2 border-transparent p-0.5 peer-checked:border-fg peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent"><span className="block h-11 rounded-lg" style={bannerStyle(hue, key)} /></span>
                 {BANNERS[key]}
               </label>
             ))}

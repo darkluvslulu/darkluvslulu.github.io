@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { keyName, micOptions, saveVoice, useVoice } from './voice'
 
 const row = 'flex min-h-11 items-center gap-3 text-sm'
-const box = 'size-5 shrink-0 accent-rose'
+const box = 'size-5 shrink-0 accent-accent'
 
 /** Used in a call and on the account page. */
 export function VoiceSettings() {
@@ -52,7 +52,7 @@ export function VoiceSettings() {
     <div className="space-y-4">
       {pick('Microphone', 'audioinput', 'mic')}
       <div>
-        <button type="button" onClick={() => setTesting((t) => !t)} className="min-h-11 text-sm text-rose hover:text-fg">{testing ? 'Stop mic test' : 'Test microphone'}</button>
+        <button type="button" onClick={() => setTesting((t) => !t)} className="min-h-11 text-sm text-accent hover:text-fg">{testing ? 'Stop mic test' : 'Test microphone'}</button>
         {testing && <MicMeter key={`${voice.mic}${voice.noise}${voice.echo}`} />}
       </div>
       {pick('Speakers', 'audiooutput', 'speaker')}
@@ -66,7 +66,7 @@ export function VoiceSettings() {
         {voice.pushToTalk && (
           <p className="flex flex-wrap items-center gap-x-3 text-sm text-fg-muted">
             Hold {learning ? '…' : <kbd className="rounded-md border border-line bg-bg px-2 py-0.5 font-sans text-xs text-fg">{keyName(voice.talkKey)}</kbd>} to talk
-            <button type="button" onClick={() => setLearning(true)} className="min-h-11 text-rose hover:text-fg">{learning ? 'Press any key' : 'Change key'}</button>
+            <button type="button" onClick={() => setLearning(true)} className="min-h-11 text-accent hover:text-fg">{learning ? 'Press any key' : 'Change key'}</button>
           </p>
         )}
       </div>

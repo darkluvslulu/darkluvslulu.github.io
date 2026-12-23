@@ -19,7 +19,7 @@ import { useEffect, useRef, type RefObject } from 'react'
  *   as broken, so the motion is calmed rather than removed.)
  */
 
-const BG = [16 / 255, 16 / 255, 20 / 255] as const // --color-bg #101014
+const BG = [0, 0, 0] as const // --color-bg
 const LAVENDER = [201 / 255, 182 / 255, 242 / 255] as const // #c9b6f2
 const VIOLET = [155 / 255, 124 / 255, 232 / 255] as const // #9b7ce8
 
@@ -195,7 +195,7 @@ function createCanvas2D(canvas: HTMLCanvasElement): Renderer | null {
     draw(f) {
       const dt = last < 0 ? 0 : Math.min(0.05, f.time - last)
       last = f.time
-      ctx.fillStyle = 'rgba(16,16,20,0.14)' // trail fade
+      ctx.fillStyle = 'rgba(0,0,0,0.14)' // trail fade
       ctx.fillRect(0, 0, w, h)
       const ox = f.cx + f.bx * 18, oy = f.cy + f.by * 12
       ctx.lineCap = 'round'

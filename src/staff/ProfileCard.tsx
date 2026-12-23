@@ -27,7 +27,7 @@ export function ProfileFace({ profile, online }: { profile: Profile; online: boo
         {profile.status && <p className="mt-4 rounded-xl bg-surface px-3.5 py-2.5 text-sm [overflow-wrap:anywhere]">{profile.status}</p>}
         {profile.bio && <p className="mt-4 text-sm leading-relaxed [overflow-wrap:anywhere] whitespace-pre-line">{profile.bio}</p>}
         {stream && <div className="mt-4"><StreamPreview stream={stream} /><p className="mt-2 line-clamp-2 text-sm [overflow-wrap:anywhere]">{stream.title}</p></div>}
-        {profile.twitch && <p className="mt-3 text-sm"><a href={twitchUrl(profile.twitch)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 text-rose hover:text-fg">twitch.tv/{profile.twitch}<span className="sr-only"> (opens in a new tab)</span></a></p>}
+        {profile.twitch && <p className="mt-3 text-sm"><a href={twitchUrl(profile.twitch)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 text-accent hover:text-fg">twitch.tv/{profile.twitch}<span className="sr-only"> (opens in a new tab)</span></a></p>}
         <p className="mt-4 text-xs text-fg-muted">Joined {since.format(new Date(profile.created_at))}</p>
       </div>
     </>

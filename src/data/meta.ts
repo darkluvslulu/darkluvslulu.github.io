@@ -34,6 +34,9 @@ export const routeMeta: RouteMeta[] = [
     title: `${v.name} — ${v.category} — ${brand}`,
     description: `${v.summary} ${v.status}.`,
   })),
+  { path: '/team', title: `Staff — ${brand}`, description: 'The people behind ROZE Group who have chosen to be listed here.' },
+  { path: '/community', title: `Community — ${brand}`, description: 'SORA, the ROZE Group community. Membership isn’t given. It’s earned.' },
+  { path: '/calls', title: `Calls — ${brand}`, description: 'Private voice, video and screen sharing for ROZE Group members.' },
   {
     path: '/contact',
     title: `Contact — ${brand}`,
@@ -44,7 +47,7 @@ export const routeMeta: RouteMeta[] = [
 ]
 
 /** Prerendered but not public: noindex, and left out of the sitemap. */
-export const staffMeta: RouteMeta = { path: '/staff', title: `Staff — ${brand}`, description: 'Staff login.' }
+export const staffMeta: RouteMeta = { path: '/staff', title: `Sign in — ${brand}`, description: 'Member sign-in.' }
 
 export const notFoundMeta = { title: `Page not found — ${brand}`, description: 'The page you were looking for does not exist.' }
 
