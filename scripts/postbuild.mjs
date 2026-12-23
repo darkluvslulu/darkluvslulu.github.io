@@ -26,10 +26,13 @@ const template = readFileSync(join(dist, 'index.html'), 'utf8')
 const { render: renderApp } = await import(pathToFileURL(join(ssrDir, 'entry-server.js')).href)
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
-const csp =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https:; base-uri 'self'; object-src 'none'"
+// Public pages may send data only to this site and, once set up, the contact form's service.
+const contactOrigin = process.env.VITE_CONTACT_ENDPOINT ? ` ${new URL(process.env.VITE_CONTACT_ENDPOINT).origin}` : ''
+const cspFor = (connect) =>
+  `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src ${connect}; form-action 'self'; base-uri 'self'; object-src 'none'`
+const csp = cspFor(`'self'${contactOrigin}`)
 // The staff portal may talk to its own backend (HTTPS and live updates) and the call servers, and nothing else.
-const staffCsp = `${csp}; frame-src https://player.twitch.tv; media-src blob: ${backend.url}`.replace("img-src 'self' data:", `img-src 'self' data: blob: ${backend.url} https://static-cdn.jtvnw.net`).replace("connect-src 'self' https:", `connect-src 'self' ${backend.url} ${backend.url.replace('https:', 'wss:')} https://*.livekit.cloud wss://*.livekit.cloud`)
+const staffCsp = `${cspFor(`'self' ${backend.url} ${backend.url.replace('https:', 'wss:')} https://*.livekit.cloud wss://*.livekit.cloud`)}; frame-src https://player.twitch.tv; media-src blob: ${backend.url}`.replace("img-src 'self' data:", `img-src 'self' data: blob: ${backend.url} https://static-cdn.jtvnw.net`)
 const urlFor = (path) => (path === '/' ? `${siteUrl}/` : `${siteUrl}${path}/`)
 const appUrl = (path) => (path === '/' ? basePath : `${basePath}${path.slice(1)}`)
 

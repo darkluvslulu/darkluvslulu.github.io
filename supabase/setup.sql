@@ -166,14 +166,13 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- A shared file is as private as the message it is in. Profile pictures are for every member.
--- Files left without a message are visible to admins, so that they can be cleaned up.
+-- A file without a message is visible to its owner only, so a direct chat's picture is never open to admins.
 create or replace function private.can_see_file(file text) returns boolean
 language sql stable security definer set search_path = '' as $$
   select private.is_active() and (
     split_part(file, '/', 1) = auth.uid()::text
     or exists (select 1 from public.profiles where avatar_path = file)
-    or exists (select 1 from public.messages where media_path = file and private.can_see_channel(channel_id))
-    or (private.is_admin() and not exists (select 1 from public.messages where media_path = file)))
+    or exists (select 1 from public.messages where media_path = file and private.can_see_channel(channel_id)))
 $$;
 
 -- Live topics: who is online, who is in a call, and typing and call reactions per channel.
@@ -210,6 +209,41 @@ begin
   return new;
 end
 $$;
+
+-- What a name looks like, so that "Boss" can't be copied with a lookalike letter, a hidden character,
+-- an accent, a space or a dot. The two lists pair up, letter by letter.
+create or replace function private.name_key(name text) returns text
+language sql immutable set search_path = '' as $$
+  select regexp_replace(
+    translate(
+      regexp_replace(lower(translate(normalize(name, NFKD),
+        'АВЕЅІЈКМНОРСТУХԀΑΒΕΖΗΙΚΜΝΟΡΤΥΧ', 'abesijkmhopctyxdabezhikmnoptyx')), '[\u0300-\u036f]', '', 'g'),
+      'авеѕіјкмнорстухԁґгαβεηικμνορτυχıᴀʙᴄᴅᴇɢʜɪᴊᴋʟᴍɴᴏᴘʀꜱᴛᴜᴠᴡʏᴢ01i|',
+      'abesljkmhopctyxdrrabehlkmvoptuxlabcdeghljklmnoprstuvwyzolll'),
+    '[[:space:][:punct:]\u200d\ufe00-\ufe0f]', '', 'g')
+$$;
+
+-- Runs with full access because people waiting for approval can't see the names already in use.
+-- Names from before this rule stay as they are until they are changed.
+create or replace function private.on_name_changed() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare wanted text := private.name_key(new.display_name);
+begin
+  if tg_op = 'UPDATE' and new.display_name = old.display_name then return new; end if;
+  if wanted = '' or new.display_name ~ '[\u0001-\u001f\u007f-\u00a0\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2000-\u200c\u200e\u200f\u2028-\u202f\u205f-\u206f\u2800\u3000\u3164\ufeff\uffa0\ufff0-\ufffb\U000e0000-\U000e0fff]' then
+    raise exception 'Name has hidden characters' using errcode = '22023';
+  end if;
+  perform pg_advisory_xact_lock(7001); -- two people can't take the same name at the same moment
+  if wanted in (select private.name_key(n) from unnest(array['everyone', 'someone', 'former member', 'unknown member']) n)
+     or exists (select 1 from public.profiles where id <> new.id and private.name_key(display_name) = wanted) then
+    raise exception 'Name is taken' using errcode = '23505';
+  end if;
+  return new;
+end
+$$;
+drop trigger if exists on_name_changed on public.profiles;
+create trigger on_name_changed before insert or update of display_name on public.profiles
+  for each row execute function private.on_name_changed();
 
 revoke all on all functions in schema private from public;
 grant execute on function private.is_active(), private.is_admin(), private.can_see_channel(uuid),
@@ -408,10 +442,22 @@ create policy "staff upload to own folder" on storage.objects for insert to auth
   with check (bucket_id = 'chat-media' and split_part(name, '/', 1) = (select auth.uid())::text and (select private.is_active()));
 
 drop policy if exists "staff delete own media, admins any" on storage.objects;
-create policy "staff delete own media, admins any" on storage.objects for delete to authenticated
-  using (bucket_id = 'chat-media' and (
-    (split_part(name, '/', 1) = (select auth.uid())::text and (select private.is_active())) or (select private.is_admin())
-  ));
+drop policy if exists "staff delete own media" on storage.objects;
+create policy "staff delete own media" on storage.objects for delete to authenticated
+  using (bucket_id = 'chat-media' and split_part(name, '/', 1) = (select auth.uid())::text and (select private.is_active()));
+
+-- Files that no message or profile uses any more: from deleted accounts, channels and messages.
+-- Only the staff Edge Function can ask, and it deletes them. New files are left alone, as their message may be on its way.
+create or replace function public.unused_files() returns setof text
+language sql stable security definer set search_path = '' as $$
+  select o.name from storage.objects o
+  where o.bucket_id = 'chat-media' and o.created_at < now() - interval '1 hour'
+    and not exists (select 1 from public.messages m where m.media_path = o.name)
+    and not exists (select 1 from public.profiles p where p.avatar_path = o.name)
+  order by o.created_at limit 1000
+$$;
+revoke all on function public.unused_files() from public, anon, authenticated;
+grant execute on function public.unused_files() to service_role;
 
 -- ---------- Live updates ----------------------------------------------------
 
@@ -460,7 +506,36 @@ alter table public.push_key enable row level security;
 revoke all on public.push_devices, public.push_key from anon, authenticated;
 grant select, delete on public.push_devices to service_role;
 grant select, insert on public.push_key to service_role;
-grant select on public.profiles to service_role;
+grant select on public.profiles, public.channels to service_role;
+
+-- What was announced lately, so that nobody can make everyone's phone buzz over and over.
+create table if not exists public.push_log (
+  id bigint generated always as identity primary key,
+  sender uuid not null references public.profiles (id) on delete cascade,
+  about text not null,
+  sent_at timestamptz not null default now()
+);
+create index if not exists push_log_about on public.push_log (about, sent_at);
+create index if not exists push_log_sender on public.push_log (sender, sent_at);
+alter table public.push_log enable row level security;
+revoke all on public.push_log from anon, authenticated;
+
+-- True when this may be announced now: once per subject in the given time, and 20 a minute per member.
+create or replace function public.claim_push(from_member uuid, subject text, gap_seconds integer) returns boolean
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform pg_advisory_xact_lock(7002);
+  delete from public.push_log where sent_at < now() - interval '1 day';
+  if exists (select 1 from public.push_log where about = subject and sent_at > now() - make_interval(secs => gap_seconds))
+     or (select count(*) from public.push_log where sender = from_member and sent_at > now() - interval '1 minute') >= 20 then
+    return false;
+  end if;
+  insert into public.push_log (sender, about) values (from_member, subject);
+  return true;
+end
+$$;
+revoke all on function public.claim_push(uuid, text, integer) from public, anon, authenticated;
+grant execute on function public.claim_push(uuid, text, integer) to service_role;
 
 -- A browser belongs to whoever signed in on it last. Each member keeps their 10 newest devices.
 create or replace function public.save_push_device(device_endpoint text, device_p256dh text, device_auth text)

@@ -10,7 +10,7 @@ import { useTyping } from './useTyping'
 
 const PAGE = 50
 const MAX = 4000
-/** Unsent text per channel, kept while the portal is open. */
+/** Unsent text per member and channel, kept while the portal is open. */
 const drafts = new Map<string, string>()
 
 export interface Target { id: number }
@@ -25,7 +25,8 @@ function merge(current: Message[], incoming: Message[]): Message[] {
 export function ChannelView({ channel, label, me, profiles, target }: { channel: Channel; label: string; me: Profile; profiles: Profile[]; target: Target | undefined }) {
   const [messages, setMessages] = useState<Message[]>()
   const [hasOlder, setHasOlder] = useState(false)
-  const [draft, setDraft] = useState(() => drafts.get(channel.id) ?? '')
+  const draftKey = `${me.id}/${channel.id}`
+  const [draft, setDraft] = useState(() => drafts.get(draftKey) ?? '')
   const [opened] = useState(() => Date.now())
   const [reactions, setReactions] = useState<Reaction[]>([])
   const [quoted, setQuoted] = useState<ReadonlyMap<number, Message>>(new Map())
@@ -84,7 +85,7 @@ export function ChannelView({ channel, label, me, profiles, target }: { channel:
     })
   }, [messages])
 
-  useEffect(() => { if (draft) drafts.set(channel.id, draft); else drafts.delete(channel.id) }, [channel.id, draft])
+  useEffect(() => { if (draft) drafts.set(draftKey, draft); else drafts.delete(draftKey) }, [draftKey, draft])
 
   useEffect(() => {
     let live = true

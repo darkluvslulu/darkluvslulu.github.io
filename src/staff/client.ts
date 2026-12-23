@@ -85,7 +85,8 @@ export const supabase = createClient<Database>(backend.url, backend.publishableK
 export function explain(error: { code?: string; message: string }): string {
   if (error.code === '42501') return 'You don’t have permission to do that.'
   if (['42P01', '42703', 'PGRST202', 'PGRST204', 'PGRST205'].includes(error.code ?? '')) return 'This needs the latest database script. Ask an admin to run it in Supabase.'
-  if (error.code === '23505') return 'That name is already taken.'
+  if (error.code === '23505') return 'That name is taken, or too similar to someone else’s.'
+  if (error.code === '22023') return 'That name has hidden or unusual characters. Try a simpler one.'
   if (/fetch|network/i.test(error.message)) return 'Couldn’t reach the server. Check your connection and try again.'
   return 'Something went wrong. Please try again.'
 }

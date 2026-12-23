@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { buttonClass } from '../lib/button'
 import { explain, supabase, type Profile } from './client'
 import { allowPopups, permission, play, saveAlerts, stopPopups, useAlerts } from './alerts'
+import { askBackend } from './backendFunction'
 import { Avatar } from './Avatar'
 import { removeFiles, uploadAvatar } from './media'
 import { LiveBadge } from './LiveParts'
@@ -20,9 +21,11 @@ export function MembersPanel({ me, profiles, online, onMessage, onChange }: { me
     if (question && !window.confirm(question)) return
     setBusy(true)
     const { error: failed } = await supabase.rpc('set_member', { member: p.id, new_role: role, new_active: active })
-    setBusy(false)
     setError(failed ? explain(failed) : '')
     if (!failed) onChange()
+    // Their page leaves a call by itself; this also covers someone who tampers with it.
+    if (!failed && !active && !('data' in (await askBackend({ action: 'remove-from-calls', member_id: p.id })))) setError(`${p.display_name} no longer has access, but the call server couldn’t be reached. If they were in a call, check that they’ve left.`)
+    setBusy(false)
   }
   const button = 'min-h-11 text-sm text-fg-muted hover:text-fg disabled:opacity-50'
 

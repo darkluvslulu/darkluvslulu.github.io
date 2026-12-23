@@ -1,3 +1,4 @@
+import { askBackend } from './backendFunction'
 import { supabase, type Message } from './client'
 
 // Files live in a private bucket (supabase/setup.sql) and open only through links that
@@ -104,9 +105,15 @@ export async function uploadAvatar(file: File, userId: string): Promise<{ path: 
   return error ? { error: 'The picture couldn’t be uploaded. Check your connection and try again.' } : { path }
 }
 
+/** Deletes the member's own files. */
 export async function removeFiles(paths: string[]): Promise<void> {
   // The API takes at most 1,000 files at a time.
   for (let i = 0; i < paths.length; i += 1000) await supabase.storage.from(BUCKET).remove(paths.slice(i, i + 1000))
+}
+
+/** Admins: has the server delete files that no message or profile uses any more. */
+export async function cleanFiles(): Promise<void> {
+  await askBackend({ action: 'clean-files' })
 }
 
 // ---------- Links: requested together, so a page of pictures costs one request ----------

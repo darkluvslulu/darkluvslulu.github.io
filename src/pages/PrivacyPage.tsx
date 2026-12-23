@@ -1,9 +1,12 @@
 import { Link } from 'react-router'
 import { LegalPage } from '../components/layout/LegalPage'
+import { site } from '../data/site'
+
+const contactOpen = Boolean(site.contactEndpoint || site.contactEmail)
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy policy" updated="20 December 2026">
+    <LegalPage title="Privacy policy" updated="23 December 2026">
       <p>This policy explains how the ROZE Group website handles information. It covers this website only, not the individual ventures’ products, which will publish their own policies.</p>
       <h2>What this site collects</h2>
       <p>The website itself sets no cookies, runs no analytics and loads no third-party tracking scripts. Fonts are served from the same host as the site.</p>
@@ -13,7 +16,7 @@ export default function PrivacyPage() {
       <h2>Accounts</h2>
       <p>Members sign in to a private area of this site. If you create an account, your email address, chosen display name, messages and any pictures or videos you share are stored with Supabase, our database provider. If you sign in with Google, we ask Google only for your email address. Other members see your display name, profile picture, anything you add to your profile, whether you’re online and what you share in the channels and task board. Direct messages are shown only to the two people in them, but like everything stored here, they are not hidden from the administrators who run the database. Calls run through LiveKit, our call provider, which receives your audio, video and IP address but not your name or email; we don’t record calls. If you add your Twitch name, we ask Twitch whether that channel is live and show it to other members; the preview picture of a live stream, and Twitch’s own player when that member is in a call with you, load from Twitch, which receives your IP address and may set its own cookies. If you turn on notifications, your browser’s own push service (run by Google, Mozilla, Microsoft or Apple) delivers them encrypted, so it can’t read them; turning them off or signing out stops them on that device. A sign-in token is kept in your browser until you sign out. None of this applies to visitors without an account.</p>
       <h2>Your rights</h2>
-      <p>You can ask us to access, correct or delete information you have sent us by contacting us through the same channel you used.</p>
+      <p>If you have an account, you can change your profile and delete your own messages yourself. To see what else we hold about you, or to have your whole account deleted, send a direct message to an admin in the staff area, or ask them on Discord if you’re still waiting for approval. Deleting an account removes its email address, profile and direct messages. Messages in shared channels stay without a name, so ask for those to be deleted too if you want them gone; pictures and videos are deleted with their messages.{contactOpen && <> For anything else, use the <Link to="/contact">contact form</Link>.</>}</p>
       <h2>Changes</h2>
       <p>We will update this page if the way the site handles information changes, and revise the date above.</p>
     </LegalPage>

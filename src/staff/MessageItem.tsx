@@ -5,7 +5,7 @@ import { Attachment } from './Attachment'
 import { MessageBody } from './MessageBody'
 import { hueOf, useProfileCard } from './looks'
 import { LiveBadge } from './LiveParts'
-import { removeFiles } from './media'
+import { cleanFiles, removeFiles } from './media'
 import { EMOJI, explain, preview, supabase, type Message, type Profile, type Reaction } from './client'
 
 interface Props {
@@ -69,7 +69,7 @@ export function MessageItem({ message, previous, people, me, parent, reactions, 
     const { error } = await supabase.from('messages').delete().eq('id', message.id)
     if (error) return onError(explain(error))
     onDeleted()
-    if (message.media_path) await removeFiles([message.media_path])
+    if (message.media_path) await (mine ? removeFiles([message.media_path]) : cleanFiles())
   }
   const pin = async () => {
     const pinned = !message.pinned_at

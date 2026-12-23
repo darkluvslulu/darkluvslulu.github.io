@@ -24,7 +24,7 @@ export function useCallSignals(channelId: string, me: string) {
       setTimeout(() => setBursts((b) => b.filter((x) => x.id !== id)), 2600)
     } else if (s.kind === 'hand') {
       setHands((h) => { const n = new Set(h); if (s.up) n.add(s.by); else n.delete(s.by); return n })
-    } else if (s.kind === 'clip' && s.clip in CLIPS && getVoice().soundboard && Date.now() - lastClip.current > 700) {
+    } else if (s.kind === 'clip' && Object.hasOwn(CLIPS, s.clip) && getVoice().soundboard && Date.now() - lastClip.current > 700) {
       lastClip.current = Date.now()
       playClip(s.clip as Clip)
     }

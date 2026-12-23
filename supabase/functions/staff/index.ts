@@ -1,7 +1,8 @@
-// ROZE staff portal: the three jobs a browser can't be trusted with.
+// ROZE staff portal: the jobs a browser can't be trusted with.
 //  1. Hands an approved member a short-lived pass to join a channel's call.
 //  2. Sends notifications to members' devices, also while the portal is closed.
 //  3. Asks Twitch which members are live, which needs a secret.
+//  4. For admins: takes someone who lost access out of calls, and deletes files nothing uses any more.
 //
 // Deploy in the Supabase dashboard: Edge Functions -> super-api -> Code. Replace everything in
 // index.ts with this file and deploy. Keep "Verify JWT" OFF: this code checks the member itself,
@@ -55,15 +56,15 @@ async function jwt(alg: 'HS256' | 'ES256', claims: unknown, key: CryptoKey): Pro
 
 // ---------- Database ----------
 
-/** Full database access, given to every Edge Function by Supabase. Used only for devices and the signing key. */
-function admin(path: string, init: RequestInit = {}): Promise<Response> {
+/** Full access, given to every Edge Function by Supabase. Used only for devices, the signing key, limits and clean-up. */
+function admin(path: string, init: RequestInit = {}, service: 'rest' | 'storage' = 'rest'): Promise<Response> {
   let key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
   try {
     const keys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}') as Record<string, string>
     key = keys.default ?? Object.values(keys)[0] ?? key
   } catch { /* the older key is used */ }
-  const auth: Record<string, string> = key.startsWith('sb_') ? {} : { authorization: `Bearer ${key}` }
-  return fetch(`${SUPABASE_URL}/rest/v1/${path}`, { ...init, headers: { apikey: key, 'content-type': 'application/json', ...auth, ...(init.headers as Record<string, string>) } })
+  const auth: Record<string, string> = key.startsWith('sb_') && service === 'rest' ? {} : { authorization: `Bearer ${key}` }
+  return fetch(`${SUPABASE_URL}/${service}/v1/${path}`, { ...init, headers: { apikey: key, 'content-type': 'application/json', ...auth, ...(init.headers as Record<string, string>) } })
 }
 
 async function rowsOf<T>(response: Response): Promise<T[]> {
@@ -120,6 +121,18 @@ function isPushService(endpoint: string): boolean {
     return false
   }
 }
+
+/** Whether this may be announced now; the database keeps count, so repeating a request sends nothing. */
+async function mayAnnounce(sender: string, subject: string, gap: number): Promise<boolean> {
+  const answer = await admin('rpc/claim_push', { method: 'POST', body: JSON.stringify({ from_member: sender, subject, gap_seconds: gap }) })
+  if (answer.status === 404) return true // the database script hasn't been run again yet
+  if (!answer.ok) throw new Error('database')
+  return (await answer.json()) === true
+}
+
+/** Whether `said` mentions this name itself, and not a longer one that starts the same. */
+const mentions = (said: string, name: string) =>
+  new RegExp(`@(?:${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}|everyone)(?![\\p{L}\\p{N}_])`, 'iu').test(said)
 
 /** A direct chat reaches only the other person; a channel reaches every other active member. */
 async function notify(sender: string, place: Place, noteFor: (name: string) => Note, seconds: number): Promise<number> {
@@ -196,6 +209,47 @@ async function liveStreams(names: string[]): Promise<Stream[]> {
   return streams
 }
 
+// ---------- Calls ----------
+
+interface CallServer { url: string; sign: (claims: Record<string, unknown>) => Promise<string> }
+
+async function callServer(): Promise<CallServer | undefined> {
+  const url = Deno.env.get('LIVEKIT_URL')?.trim()
+  const apiKey = Deno.env.get('LIVEKIT_API_KEY')?.trim()
+  const secret = Deno.env.get('LIVEKIT_API_SECRET')?.trim()
+  if (!url || !apiKey || !secret) return undefined
+  const key = await crypto.subtle.importKey('raw', text.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const now = Math.floor(Date.now() / 1000)
+  return { url, sign: (claims) => jwt('HS256', { iss: apiKey, nbf: now - 10, exp: now + 300, ...claims }, key) }
+}
+
+/** Takes someone out of every call they could be in, and cancels passes they still hold. */
+async function removeFromCalls(server: CallServer, member: string): Promise<boolean> {
+  const rooms = await rowsOf<{ id: string }>(await admin(`channels?select=id&or=(dm_a.is.null,dm_a.eq.${member},dm_b.eq.${member})`))
+  const address = `${server.url.replace(/^ws/, 'http').replace(/\/+$/, '')}/twirp/livekit.RoomService/RemoveParticipant`
+  const results = await Promise.allSettled(rooms.map(async ({ id: room }) => {
+    const answer = await fetch(address, {
+      method: 'POST', signal: AbortSignal.timeout(10_000),
+      headers: { authorization: `Bearer ${await server.sign({ video: { roomAdmin: true, room } })}`, 'content-type': 'application/json' },
+      // Slightly ahead, so that a pass handed out a moment ago is cancelled too.
+      body: JSON.stringify({ room, identity: member, revoke_token_ts: Math.floor(Date.now() / 1000) + 30 }),
+    })
+    // 404: they aren't in that call.
+    if (!answer.ok && answer.status !== 404) throw new Error(String(answer.status))
+  }))
+  return results.every((r) => r.status === 'fulfilled')
+}
+
+// ---------- Files ----------
+
+async function deleteUnusedFiles(): Promise<number> {
+  const names = (await rowsOf<unknown>(await admin('rpc/unused_files', { method: 'POST', body: '{}' }))).filter((n) => typeof n === 'string')
+  if (names.length === 0) return 0
+  const done = await admin('object/chat-media', { method: 'DELETE', body: JSON.stringify({ prefixes: names }) }, 'storage')
+  if (!done.ok) throw new Error('storage')
+  return names.length
+}
+
 // ---------- Requests ----------
 
 const isId = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value)
@@ -203,7 +257,7 @@ const isId = (value: unknown): value is string => typeof value === 'string' && /
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers })
   if (req.method !== 'POST') return reply(405, { error: 'method' })
-  const body = ((await req.json().catch(() => null)) ?? {}) as { action?: unknown; channel_id?: unknown; message_id?: unknown }
+  const body = ((await req.json().catch(() => null)) ?? {}) as { action?: unknown; channel_id?: unknown; message_id?: unknown; member_id?: unknown }
   const action = body.action ?? 'call-pass'
 
   try {
@@ -214,10 +268,20 @@ Deno.serve(async (req) => {
     if (!who.ok) return reply(401, { error: 'login' })
     const { id: user } = (await who.json()) as { id?: unknown }
     if (!isId(user)) return reply(401, { error: 'login' })
-    const [me] = await read<{ display_name: string }>(`profiles?select=display_name&id=eq.${user}&active=eq.true`)
+    const [me] = await read<{ display_name: string; role: string }>(`profiles?select=display_name,role&id=eq.${user}&active=eq.true`)
     if (!me) return reply(403, { error: 'access' })
 
     if (action === 'push-key') return reply(200, { key: (await signingKey()).public_key })
+
+    if (action === 'remove-from-calls' || action === 'clean-files') {
+      if (me.role !== 'admin') return reply(403, { error: 'access' })
+      if (action === 'clean-files') return reply(200, { deleted: await deleteUnusedFiles() })
+      if (!isId(body.member_id)) return reply(400, { error: 'member' })
+      const [member] = await read<{ active: boolean }>(`profiles?select=active&id=eq.${body.member_id}`)
+      if (!member || member.active) return reply(400, { error: 'member' }) // only after their access is gone
+      const server = await callServer()
+      return server && !(await removeFromCalls(server, body.member_id)) ? reply(502, { error: 'upstream' }) : reply(200, { removed: true })
+    }
 
     if (action === 'twitch-live') {
       const members = (await read<{ id: string; twitch: string }>('profiles?select=id,twitch&active=eq.true&twitch=not.is.null'))
@@ -238,11 +302,11 @@ Deno.serve(async (req) => {
         `messages?select=channel_id,body,media_type,created_at,channels(name,dm_a,dm_b)&id=eq.${String(body.message_id)}&author_id=eq.${user}`)
       // Only the author, and only for a new message.
       if (!m || Date.now() - Date.parse(m.created_at) > 5 * 60_000) return reply(403, { error: 'access' })
+      if (!(await mayAnnounce(user, `message:${String(body.message_id)}`, 24 * 3600))) return reply(200, { sent: 0 })
       const words = m.body || (m.media_type?.startsWith('video/') ? 'Sent a video' : 'Sent a picture')
-      const said = m.body.toLowerCase()
       const sent = await notify(user, m.channels, (name) => ({
         title: m.channels.dm_a ? me.display_name
-          : `${me.display_name} ${said.includes(`@${name.toLowerCase()}`) || said.includes('@everyone') ? 'mentioned you ' : ''}in #${m.channels.name}`,
+          : `${me.display_name} ${mentions(m.body, name) ? 'mentioned you ' : ''}in #${m.channels.name}`,
         body: words.slice(0, 140), tag: `chat-${m.channel_id}`, channel: m.channel_id,
       }), 24 * 3600)
       return reply(200, { sent })
@@ -255,26 +319,17 @@ Deno.serve(async (req) => {
     if (action === 'call-started' || action === 'dm-call') {
       const channelId = body.channel_id
       const tag = `call-${channelId}`
+      if (!(await mayAnnounce(user, tag, 60))) return reply(200, { sent: 0 })
       const sent = await notify(user, channel, () => ({ title: channel.dm_a ? `${me.display_name} is calling you` : `${me.display_name} started a call in #${channel.name}`, body: 'Click to open the portal and join.', tag, channel: channelId }), 60)
       return reply(200, { sent })
     }
 
     if (action !== 'call-pass') return reply(400, { error: 'action' })
-    const url = Deno.env.get('LIVEKIT_URL')?.trim()
-    const apiKey = Deno.env.get('LIVEKIT_API_KEY')?.trim()
-    const secret = Deno.env.get('LIVEKIT_API_SECRET')?.trim()
-    if (!url || !apiKey || !secret) return reply(503, { error: 'not_configured' })
-    const now = Math.floor(Date.now() / 1000)
-    const key = await crypto.subtle.importKey('raw', text.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+    const server = await callServer()
+    if (!server) return reply(503, { error: 'not_configured' })
     // Only random ids are sent to LiveKit, never names or emails.
-    const token = await jwt('HS256', {
-      iss: apiKey,
-      sub: user,
-      nbf: now - 10,
-      exp: now + 300,
-      video: { room: body.channel_id, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: false },
-    }, key)
-    return reply(200, { url, token })
+    const token = await server.sign({ sub: user, video: { room: body.channel_id, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: false } })
+    return reply(200, { url: server.url, token })
   } catch (e) {
     if (e instanceof Unconfigured) return reply(503, { error: 'not_configured' })
     return reply(502, { error: 'upstream' })

@@ -7,7 +7,7 @@ import { channelLabel, dmPartner, explain, preview, supabase, type Channel, type
 import { allowPopups, permission, play, popup, resumePopups, ring, saveAlerts, unlockSound, useAlerts } from './alerts'
 import { askBackend } from './backendFunction'
 import { onPushClick, signOut } from './push'
-import { removeFiles } from './media'
+import { cleanFiles } from './media'
 import { Avatar } from './Avatar'
 import { AccountPanel, MembersPanel } from './Panels'
 import { ChannelView, type Target } from './ChannelView'
@@ -115,6 +115,16 @@ export function Workspace({ me }: { me: Profile }) {
   const latest = useRef({ onMessage })
   useEffect(() => { latest.current = { onMessage } })
 
+  // Once a day, an admin's portal has files left behind by deleted accounts and messages removed.
+  useEffect(() => {
+    if (!isAdmin) return
+    const key = 'roze-cleaned'
+    try {
+      if (Date.now() - Number(localStorage.getItem(key)) < 24 * 3600_000) return
+      localStorage.setItem(key, String(Date.now()))
+    } catch { return }
+    void cleanFiles()
+  }, [isAdmin])
   useEffect(unlockSound, [])
   useEffect(resumePopups, [])
   useEffect(() => onPushClick((id) => { setMenu(false); setBigCall(false); setView({ kind: 'channel', id }) }), [])
@@ -314,18 +324,10 @@ export function Workspace({ me }: { me: Profile }) {
 function DeleteChannel({ channel, onDone, onError }: { channel: Channel; onDone: () => void; onError: (e: string) => void }) {
   const remove = async () => {
     if (!window.confirm(`Delete #${channel.name} and every message, picture and video in it? This cannot be undone.`)) return
-    // Note the channel's files first; deleting the channel deletes its messages.
-    const files: string[] = []
-    for (let from = 0, more = true; more; from += 1000) {
-      const { data, error } = await supabase.from('messages').select('media_path').eq('channel_id', channel.id).not('media_path', 'is', null).order('id').range(from, from + 999)
-      if (error) return onError(explain(error))
-      files.push(...data.flatMap((m) => m.media_path ?? []))
-      more = data.length === 1000
-    }
     const { error } = await supabase.from('channels').delete().eq('id', channel.id)
     if (error) return onError(explain(error))
     onDone()
-    await removeFiles(files)
+    await cleanFiles()
   }
   return <button type="button" onClick={() => void remove()} className="min-h-11 shrink-0 text-xs text-fg-muted first-of-type:ml-auto hover:text-fg">Delete<span className="sr-only sm:not-sr-only"> channel</span></button>
 }
