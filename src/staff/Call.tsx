@@ -12,7 +12,8 @@ import { CallSettings, Pop, Reactions } from './CallTools'
 import { useCallSignals } from './useCallSignals'
 import { useCallOnPhone } from './useCallOnPhone'
 import { usePopOut } from './usePopOut'
-import { getVoice, isTyping, keyName, micOptions, useVoice } from './voice'
+import { ResizeBar } from './ResizeBar'
+import { callHeight, getVoice, isTyping, keyName, micOptions, useVoice } from './voice'
 
 interface Props {
   channel: Channel
@@ -203,7 +204,8 @@ export default function Call({ channel, label, me: myId, profiles, big, onResize
   }, [popped])
 
   const frame = `relative isolate flex flex-col border-b border-line bg-deep ${big ? 'min-h-0 flex-1' : 'h-[52dvh] shrink-0 md:h-[58dvh] md:has-[[data-stream]]:h-[min(70dvh,100dvh-19.5rem)]'}`
-  if (!room) return <div className={`${frame} items-center justify-center`}><p role="status" className="text-sm text-fg-muted">Joining the call in {label}…</p></div>
+  const sized = !big && voice.callSize ? { height: callHeight(voice.callSize) } : {}
+  if (!room) return <div style={sized} className={`${frame} items-center justify-center`}><p role="status" className="text-sm text-fg-muted">Joining the call in {label}…</p></div>
 
   const me = room.localParticipant
   const people = new Map(profiles.map((p) => [p.id, p]))
@@ -288,7 +290,12 @@ export default function Call({ channel, label, me: myId, profiles, big, onResize
           </p>
           {createPortal(<section aria-label={`Call in ${label}`} className="relative isolate flex min-h-0 flex-1 flex-col bg-deep">{panel}</section>, popped.document.body)}
         </>
-      ) : <section aria-label={`Call in ${label}`} className={frame}>{panel}</section>}
+      ) : (
+        <>
+          <section aria-label={`Call in ${label}`} style={sized} className={frame}>{panel}</section>
+          {!big && <ResizeBar />}
+        </>
+      )}
     </>
   )
 }
