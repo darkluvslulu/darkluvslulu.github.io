@@ -6,9 +6,10 @@ import { Avatar } from './Avatar'
 import { removeFiles, uploadAvatar } from './media'
 import { ProfileEditor, ThemePicker } from './LookSettings'
 import { VoiceSettings } from './VoiceSettings'
+import { TwoStepSettings } from './TwoStep'
 import { PasswordForm } from './PasswordForm'
 
-export function AccountPanel({ me, onChange }: { me: Profile; onChange: () => void }) {
+export function AccountPanel({ me, twoStep, onChange }: { me: Profile; twoStep: boolean; onChange: () => void }) {
   const [passwordNote, setPasswordNote] = useState(false)
 
   return (
@@ -22,6 +23,7 @@ export function AccountPanel({ me, onChange }: { me: Profile; onChange: () => vo
         <AlertSettings />
         <h2 className="mt-14 mb-5 text-xl">Calls on this device</h2>
         <VoiceSettings />
+        {twoStep && <TwoStepSettings me={me} />}
         <h2 className="mt-14 mb-5 text-xl">Change password</h2>
         {passwordNote
           ? <p role="status" className="text-sm text-fg-muted">Your password has been changed.</p>

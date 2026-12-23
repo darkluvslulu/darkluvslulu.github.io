@@ -3,7 +3,8 @@
 //  2. Sends notifications to members' devices, also while the portal is closed.
 //  3. Asks Twitch which members are live, which needs a secret.
 //  4. Asks the call server who is really in which call, for the channels the caller may open.
-//  5. For admins: takes people who lost access out of calls, and deletes files nothing uses any more.
+//  5. For admins: takes people who lost access out of calls, empties calls in a lockdown,
+//     and deletes files nothing uses any more.
 //
 // Deploy in the Supabase dashboard: Edge Functions -> super-api -> Code. Replace everything in
 // index.ts with this file and deploy. Keep "Verify JWT" OFF: this code checks the member itself,
@@ -255,6 +256,18 @@ async function removeFromCalls(server: CallServer, member: string): Promise<bool
   return results.every((r) => r.status === 'fulfilled')
 }
 
+/** In a lockdown: takes everyone but the admins out of every call, direct ones too. */
+async function emptyCalls(server: CallServer): Promise<boolean> {
+  const [channels, admins] = await Promise.all([
+    admin('channels?select=id').then((r) => rowsOf<{ id: string }>(r)),
+    admin('profiles?select=id&role=eq.admin&active=eq.true').then((r) => rowsOf<{ id: string }>(r)),
+  ])
+  const stay = new Set(admins.map((a) => a.id))
+  const calls = Object.entries(await roster(server, channels.map((c) => c.id)))
+  const results = await Promise.allSettled(calls.flatMap(([room, people]) => people.filter((x) => !stay.has(x)).map((x) => removeFrom(server, room, x))))
+  return results.every((r) => r.status === 'fulfilled')
+}
+
 /** Who is connected to a call right now. */
 async function inCall(server: CallServer, room: string): Promise<string[]> {
   const answer = await askCallServer(server, 'ListParticipants', { roomAdmin: true, room }, { room })
@@ -318,10 +331,23 @@ Deno.serve(async (req) => {
     const [me] = await read<{ display_name: string; role: string; muted_until?: string | null }>(`profiles?select=*&id=eq.${user}&active=eq.true`)
     if (!me) return reply(403, { error: 'access' })
 
+    // An admin, or anyone with two-step login, gets nothing until the code was given.
+    const asked = await fetch(`${SUPABASE_URL}/rest/v1/rpc/my_access`, { method: 'POST', headers: { ...as.headers, 'content-type': 'application/json' }, body: '{}' })
+    const access: unknown = asked.ok ? await asked.json() : asked.status === 404 ? 'ok' : undefined // 404: the database script hasn't been run again yet
+    if (access === undefined) return reply(502, { error: 'upstream' })
+    if (access !== 'ok' && access !== 'locked') return reply(403, { error: 'two_step' })
+    const locked = access === 'locked'
+
     if (action === 'push-key') return reply(200, { key: (await signingKey()).public_key })
 
-    if (action === 'remove-from-calls' || action === 'clean-files') {
+    if (action === 'remove-from-calls' || action === 'clean-files' || action === 'empty-calls') {
       if (me.role !== 'admin') return reply(403, { error: 'access' })
+      if (action === 'empty-calls') {
+        const [state] = await read<{ locked_at: string | null }>('site_state?select=locked_at')
+        if (!state?.locked_at) return reply(400, { error: 'not_locked' })
+        const server = await callServer()
+        return server && !(await emptyCalls(server)) ? reply(502, { error: 'upstream' }) : reply(200, { emptied: true })
+      }
       if (action === 'clean-files') return reply(200, { deleted: await deleteUnusedFiles() })
       if (!isId(body.member_id)) return reply(400, { error: 'member' })
       const [member] = await read<{ active: boolean }>(`profiles?select=active&id=eq.${body.member_id}`)
@@ -346,6 +372,8 @@ Deno.serve(async (req) => {
         return s ? [{ id: s.id, member: m.id, login: m.twitch, title: s.title, game: s.game_name, viewers: s.viewer_count, started_at: s.started_at }] : []
       }) })
     }
+
+    if (locked) return reply(423, { error: 'locked' })
 
     // Direct chats have their own action names, so an older copy of this function refuses them
     // instead of telling everyone. The same goes for private channels.

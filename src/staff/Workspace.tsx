@@ -17,8 +17,10 @@ import { HomePanel } from './HomePanel'
 import { InboxPanel } from './InboxPanel'
 import { MemberRail } from './MemberRail'
 import { ReportDialog, ReportsPanel, type ReportAbout } from './Reports'
+import { useLockdown } from './useLockdown'
 import { useReports } from './useReports'
 import { mentions } from './text'
+import { SecurityPanel } from './SecurityPanel'
 import { SearchPanel } from './SearchPanel'
 import { Sidebar } from './Sidebar'
 import { TaskBoard } from './TaskBoard'
@@ -58,6 +60,8 @@ export function Workspace({ me }: { me: Profile }) {
   const store = useTasks()
   const events = useEvents(me.id)
   const reports = useReports(isAdmin && modern)
+  const lockdown = useLockdown()
+  const locked = lockdown.since !== null
   const unread = useUnread(self.display_name)
   const [cardId, setCardId] = useState<string>()
   const [reporting, setReporting] = useState<{ about: ReportAbout; name: string }>()
@@ -262,6 +266,12 @@ export function Workspace({ me }: { me: Profile }) {
         )}
         {!connected && <p role="status" className={`${strip} text-xs text-fg-muted`}>Connecting to live updates…</p>}
         {error && <ErrorNote className={strip}>{error}</ErrorNote>}
+        {locked && (
+          <div role="status" className={`${strip} flex flex-wrap items-center gap-x-4 bg-surface text-sm`}>
+            <p className="min-w-0 flex-1 py-1"><span className="font-medium">The portal is locked down.</span> <span className="text-fg-muted">{isAdmin ? 'Only admins can write or call.' : 'You can read, but not write or call, until an admin ends it.'}</span></p>
+            {isAdmin && open.kind !== 'security' && <button type="button" onClick={() => go({ kind: 'security' })} className={linkButton}>Manage</button>}
+          </div>
+        )}
         {callNote && <ErrorNote className={strip}>{callNote}</ErrorNote>}
         {/* Stays open while moving between channels. */}
         {callChannel && (
@@ -275,7 +285,7 @@ export function Workspace({ me }: { me: Profile }) {
         {/* Hidden rather than removed, so a half-written message is kept. */}
         <div className={bigCall ? 'hidden' : 'view-in contents'}>
         {channel && isVoice(channel) && channel.id !== callId && <VoiceLobby channel={channel} inside={calls.get(channel.id) ?? []} people={people} onJoin={() => joinCall(channel.id)} />}
-        {channel && <ChannelView key={channel.id} channel={channel} label={isVoice(channel) ? channel.name : labelOf(channel)} me={self} profiles={profiles} target={open.kind === 'channel' ? open.target : undefined} onSeen={unread.seen} onReport={modern ? (m) => setReporting({ about: { message: m.id }, name: nameOf(m.author_id) }) : undefined} />}
+        {channel && <ChannelView key={channel.id} channel={channel} label={isVoice(channel) ? channel.name : labelOf(channel)} me={self} locked={locked} profiles={profiles} target={open.kind === 'channel' ? open.target : undefined} onSeen={unread.seen} onReport={modern ? (m) => setReporting({ about: { message: m.id }, name: nameOf(m.author_id) }) : undefined} />}
         {open.kind === 'home' && (
           <HomePanel
             me={self} channels={channels ?? []} people={people} online={online} calls={calls} current={callId} notes={unread.notes} store={store} events={events} streams={streams} twitchProblem={twitchProblem}
@@ -289,7 +299,8 @@ export function Workspace({ me }: { me: Profile }) {
         {open.kind === 'search' && <SearchPanel me={me} channels={channels ?? []} profiles={profiles} onOpen={(m) => go({ kind: 'channel', id: m.channel_id, target: { id: m.id } })} />}
         {open.kind === 'members' && <DirectoryPanel me={self} profiles={profiles} online={online} onMessage={(id) => void openDm(id)} onChange={() => void refresh()} />}
         {open.kind === 'reports' && isAdmin && <ReportsPanel store={reports} people={people} onProfile={setCardId} />}
-        {open.kind === 'account' && <AccountPanel me={self} onChange={() => void refresh()} />}
+        {open.kind === 'security' && isAdmin && <SecurityPanel lockdown={lockdown} people={people} />}
+        {open.kind === 'account' && <AccountPanel me={self} twoStep={lockdown.known} onChange={() => void refresh()} />}
         {open.kind === 'new-channel' && isAdmin && <NewChannel modern={modern} onDone={async (id) => { await refresh(); go({ kind: 'channel', id }) }} />}
         {open.kind === 'guidelines' && <Pane><dl className="divide-y divide-line">{guidelines.map((g) => <div key={g.title} className="py-5 first:pt-0"><dt className="font-medium">{g.title}</dt><dd className="mt-1.5 text-fg-muted">{g.body}</dd></div>)}</dl></Pane>}
         </div>

@@ -8,7 +8,10 @@ import { googleReply } from './google'
 import { LoginForm } from './LoginForm'
 import { signOut, stopPush } from './push'
 import { PasswordForm } from './PasswordForm'
+import { AddPhone, CodeForm } from './TwoStep'
+import type { Access } from './secondStep'
 import { currentTheme, paintTheme } from './looks'
+import { quietButton } from './ui'
 import { Workspace } from './Workspace'
 
 /** Decides what a visitor sees: login, set password, waiting for approval, or the workspace. */
@@ -51,16 +54,24 @@ export default function Portal() {
 
 function Member({ userId }: { userId: string }) {
   const [me, setMe] = useState<Profile | null>()
+  const [access, setAccess] = useState<Access>()
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let live = true
     const load = async () => {
-      const { data, error: failed } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle()
+      const [{ data, error: noProfile }, { data: may, error: noAccess }] = await Promise.all([
+        supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
+        supabase.rpc('my_access'),
+      ])
       if (!live) return
+      // PGRST202: the database script hasn't been run again yet, so there is no two-step login.
+      const failed = noProfile ?? (noAccess?.code === 'PGRST202' ? null : noAccess)
       setError(failed ? explain(failed) : '')
-      if (!failed) setMe(data)
+      if (failed) return
+      setAccess(noAccess ? 'ok' : (may as Access))
+      setMe(data)
     }
     const changes = supabase
       .channel(`me-${crypto.randomUUID()}`)
@@ -70,6 +81,14 @@ function Member({ userId }: { userId: string }) {
     return () => { live = false; void supabase.removeChannel(changes) }
   }, [userId, attempt])
 
+  const retry = () => setAttempt((n) => n + 1)
+  const leave = <button type="button" className={`${quietButton} mt-6`} onClick={() => void signOut()}>Sign out</button>
+  if (me?.active && access === 'code') {
+    return <Card title="Enter your code"><p className="mb-6 text-sm text-fg-muted">Open your authenticator app and type the code for ROZE.</p><CodeForm onDone={retry} />{leave}<p className="mt-4 text-xs text-fg-muted">Lost your phone? An admin with access to Supabase can reset this.</p></Card>
+  }
+  if (me?.active && access === 'setup') {
+    return <Card title="Protect your account"><p className="mb-6 text-sm text-fg-muted">You’re an admin, so your account needs two-step login: a code from your phone as well as your usual sign-in.</p><AddPhone onDone={retry} />{leave}</Card>
+  }
   if (me?.active) return <Workspace me={me} />
   if (me === undefined && !error) return <Card title="Staff"><p role="status" className="text-sm text-fg-muted">Loading…</p></Card>
   if (me && !error && isPlaceholderName(me.display_name)) {

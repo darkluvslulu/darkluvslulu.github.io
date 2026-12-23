@@ -22,7 +22,7 @@ function merge(current: Message[], incoming: Message[]): Message[] {
   return [...byId.values()].sort((a, b) => a.id - b.id)
 }
 
-export function ChannelView({ channel, label, me, profiles, target, onSeen, onReport }: { channel: Channel; label: string; me: Profile; profiles: Profile[]; target: Target | undefined; onSeen: (channel: string, upto: number) => void; onReport?: ((m: Message) => void) | undefined }) {
+export function ChannelView({ channel, label, me, locked, profiles, target, onSeen, onReport }: { channel: Channel; label: string; me: Profile; locked: boolean; profiles: Profile[]; target: Target | undefined; onSeen: (channel: string, upto: number) => void; onReport?: ((m: Message) => void) | undefined }) {
   const [messages, setMessages] = useState<Message[]>()
   const [hasOlder, setHasOlder] = useState(false)
   const draftKey = `${me.id}/${channel.id}`
@@ -177,7 +177,7 @@ export function ChannelView({ channel, label, me, profiles, target, onSeen, onRe
     return () => window.removeEventListener('focus', look)
   }, [channel.id, newest, onSeen])
   const paused = isPaused(me)
-  const closed = channel.announce && me.role !== 'admin' ? 'Only admins write here.' : paused && me.muted_until ? `An admin has paused your messages until ${new Date(me.muted_until).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}.` : ''
+  const closed = locked && me.role !== 'admin' ? 'An admin has locked the portal for now. You can still read.' : channel.announce && me.role !== 'admin' ? 'Only admins write here.' : paused && me.muted_until ? `An admin has paused your messages until ${new Date(me.muted_until).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}.` : ''
   useEffect(() => {
     if (!target || !ready) return
     const start = setTimeout(() => void jumpTo(target.id, false))

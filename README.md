@@ -95,6 +95,19 @@ Login and chat with admin approval, backed by Supabase. The page is static; the 
    LIVE badges need `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET` from an app on dev.twitch.tv.
 5. New people have no access until an admin approves them under **Members** in the portal.
 
+### Two-step login, admin log and lockdown
+
+- **Two-step login:** an admin's login opens nothing until the code from their authenticator app was given, and the
+  same goes for anyone who turned it on in Settings. The database rules decide this (`private.login_is_enough`).
+  Publish the site before running `setup.sql`, or admins will have no screen to set it up on.
+- **Lost phone:** in Supabase, open **Authentication → Users**, pick the person and remove their MFA factors.
+  An admin is then asked to set it up again.
+- **Admin log:** filled by database triggers. Nobody can change it through the portal; whoever has the Supabase
+  dashboard can.
+- **Lockdown:** only admins can write or call, new accounts are refused, and the staff function takes everyone else
+  out of calls. If no admin can sign in, end it in the SQL Editor:
+  `update public.site_state set locked_at = null;`
+
 ## Security
 
 - No cookies, analytics or third-party scripts. Fonts are self-hosted via `@fontsource-variable`.

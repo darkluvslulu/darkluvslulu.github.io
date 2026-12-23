@@ -45,7 +45,7 @@ async function finish(reply: URLSearchParams): Promise<string> {
   if (!token) return reply.get('error') === 'access_denied' ? 'Google sign-in was cancelled.' : FAILED
   const { error } = await supabase.auth.signInWithIdToken({ provider: 'google', token, nonce: attempt.nonce })
   if (!error) return ''
-  return error.code === 'signup_disabled' ? 'New accounts are closed at the moment. Ask an admin.' : FAILED
+  return error.code === 'signup_disabled' || /saving new user/i.test(error.message) ? 'New accounts are closed at the moment. Ask an admin.' : FAILED
 }
 
 const reply = new URLSearchParams(window.location.hash.slice(1))

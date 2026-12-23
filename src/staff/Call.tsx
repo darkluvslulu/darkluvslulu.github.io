@@ -40,6 +40,7 @@ async function pass(channelId: string): Promise<{ url: string; token: string; pa
   const answer = await askBackend<{ url: string; token: string; paused?: boolean }>({ channel_id: channelId })
   if ('data' in answer) return answer.data
   const { status } = answer
+  if (status === 423) return 'An admin has locked the portal for now, so only admins can join calls.'
   if (status === 409) return 'This channel is full. Try again when someone leaves.'
   if (status === 503 || status === 404) return 'Calls aren’t set up yet. Ask an admin.'
   if (status === 401 || status === 403) return 'You don’t have access to this call.'

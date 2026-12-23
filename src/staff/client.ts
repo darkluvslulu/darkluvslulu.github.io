@@ -65,6 +65,7 @@ export type Happening = { id: string; title: string; details: string; starts_at:
 export type Going = { event_id: string; user_id: string }
 export type Guest = { channel_id: string; member_id: string }
 export type Report = { id: string; reporter_id: string | null; member_id: string | null; message_id: number | null; excerpt: string; reason: string; status: 'open' | 'closed'; created_at: string }
+export type LogLine = { id: number; created_at: string; actor_id: string | null; actor: string; action: string; target: string; detail: string }
 /** A message meant for this member. */
 export type Note = Pick<Message, 'id' | 'channel_id' | 'author_id' | 'body' | 'media_type' | 'created_at'> & { kind: 'direct' | 'reply' | 'mention'; seen: boolean }
 
@@ -85,6 +86,8 @@ type Database = {
       event_going: Table<Going, { event_id: string }, Record<string, never>>
       channel_members: Table<Guest, Guest, Record<string, never>>
       reports: Table<Report, Record<string, never>, { status: Report['status'] }>
+      site_state: Table<{ only_one: boolean; locked_at: string | null; locked_by: string | null }, Record<string, never>, Record<string, never>>
+      admin_log: Table<LogLine, Record<string, never>, Record<string, never>>
     }
     Views: Record<string, never>
     Functions: {
@@ -95,6 +98,8 @@ type Database = {
       mark_read: { Args: { channel: string; upto: number }; Returns: undefined }
       unread: { Args: Record<string, never>; Returns: { channel_id: string; unread: number }[] }
       inbox: { Args: Record<string, never>; Returns: Note[] }
+      my_access: { Args: Record<string, never>; Returns: string }
+      set_lockdown: { Args: { locked: boolean }; Returns: undefined }
       open_dm: { Args: { other: string }; Returns: string }
       pin_message: { Args: { message: number; pinned: boolean }; Returns: undefined }
       save_push_device: { Args: { device_endpoint: string; device_p256dh: string; device_auth: string }; Returns: undefined }
@@ -117,6 +122,7 @@ export const supabase = createClient<Database>(backend.url, backend.publishableK
 export function explain(error: { code?: string; message: string }): string {
   if (error.code === '42501') return 'You don’t have permission to do that.'
   if (['42P01', '42703', 'PGRST202', 'PGRST204', 'PGRST205'].includes(error.code ?? '')) return 'This needs the latest database script. Ask an admin to run it in Supabase.'
+  if (error.code === 'PT423') return 'An admin has locked the portal for now, so only admins can do this.'
   if (error.code === 'PT429') return 'That’s a lot at once. Wait a moment and try again.'
   if (error.code === '23505') return 'That name is taken, or too similar to someone else’s.'
   if (error.code === '22023') return 'That name has hidden or unusual characters. Try a simpler one.'

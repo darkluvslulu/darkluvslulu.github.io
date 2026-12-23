@@ -233,6 +233,26 @@ create table if not exists public.reports (
   created_at  timestamptz not null default now()
 );
 
+-- Lockdown: while it is on, only admins can write, call or let people in.
+create table if not exists public.site_state (
+  only_one  boolean primary key default true check (only_one),
+  locked_at timestamptz,
+  locked_by uuid references public.profiles (id) on delete set null
+);
+insert into public.site_state (only_one) values (true) on conflict do nothing;
+
+-- What admins did. Written by the triggers below only: nobody can add, change or remove a line through the portal.
+-- Names are copied, so a line still makes sense after someone's account is deleted.
+create table if not exists public.admin_log (
+  id         bigint generated always as identity primary key,
+  created_at timestamptz not null default now(),
+  actor_id   uuid,
+  actor      text not null,
+  action     text not null,
+  target     text not null default '',
+  detail     text not null default ''
+);
+
 create index if not exists messages_channel_idx on public.messages (channel_id, id desc);
 create index if not exists messages_author_idx on public.messages (author_id);
 
@@ -242,25 +262,40 @@ create schema if not exists private;
 revoke all on schema private from public;
 grant usage on schema private to authenticated;
 
+-- Two-step login. An admin always needs the code from their app, and so does anyone who turned it on:
+-- until then their login opens nothing. "aal2" in a login means the code was given.
+create or replace function private.login_is_enough() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2' or (
+    not exists (select 1 from auth.mfa_factors where user_id = auth.uid() and status = 'verified')
+    and not exists (select 1 from public.profiles where id = auth.uid() and role = 'admin'))
+$$;
+
 create or replace function private.is_active() returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.profiles where id = auth.uid() and active)
+  select private.login_is_enough() and exists (select 1 from public.profiles where id = auth.uid() and active)
 $$;
 
 create or replace function private.is_admin() returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.profiles where id = auth.uid() and active and role = 'admin')
+  select private.login_is_enough() and exists (select 1 from public.profiles where id = auth.uid() and active and role = 'admin')
 $$;
 
 create or replace function private.is_staff() returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.profiles where id = auth.uid() and active and role in ('admin', 'staff'))
+  select private.login_is_enough() and exists (select 1 from public.profiles where id = auth.uid() and active and role in ('admin', 'staff'))
+$$;
+
+-- False for everyone but admins during a lockdown.
+create or replace function private.may_write() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select private.is_admin() or not exists (select 1 from public.site_state where locked_at is not null)
 $$;
 
 -- An admin can pause someone's messages and microphone for a while.
 create or replace function private.may_talk() returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.profiles where id = auth.uid() and active and (muted_until is null or muted_until < now()))
+  select private.login_is_enough() and exists (select 1 from public.profiles where id = auth.uid() and active and (muted_until is null or muted_until < now()))
 $$;
 
 -- THE rule for who may open a channel. Direct chats are for their two people, not even admins.
@@ -278,7 +313,7 @@ $$;
 
 create or replace function private.can_see_channel(channel uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (
+  select private.login_is_enough() and exists (
     select 1 from public.channels c where c.id = channel and private.may_open(auth.uid(), c.id, c.access, c.dm_a, c.dm_b))
 $$;
 
@@ -312,6 +347,10 @@ drop function if exists private.create_profile(uuid, text);
 create or replace function private.on_user_confirmed() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
+  if exists (select 1 from public.site_state where locked_at is not null)
+     and not exists (select 1 from public.profiles where id = new.id) then
+    raise exception 'New accounts are closed';
+  end if;
   insert into public.profiles (id, display_name)
   values (new.id, 'member-' || left(replace(gen_random_uuid()::text, '-', ''), 8))
   on conflict (id) do nothing;
@@ -379,6 +418,7 @@ create trigger on_message_added before insert on public.messages
 
 revoke all on all functions in schema private from public;
 grant execute on function private.is_active(), private.is_admin(), private.is_staff(), private.may_talk(),
+  private.login_is_enough(), private.may_write(),
   private.may_open(uuid, uuid, text, uuid, uuid), private.can_see_channel(uuid),
   private.can_see_file(text), private.can_use_topic(text, text) to authenticated;
 
@@ -597,7 +637,7 @@ create policy "rename self" on public.profiles for update to authenticated
 
 drop policy if exists "read channels" on public.channels;
 create policy "read channels" on public.channels for select to authenticated
-  using (private.may_open((select auth.uid()), id, access, dm_a, dm_b));
+  using ((select private.login_is_enough()) and private.may_open((select auth.uid()), id, access, dm_a, dm_b));
 
 drop policy if exists "admins add channels" on public.channels;
 create policy "admins add channels" on public.channels for insert to authenticated
@@ -720,7 +760,7 @@ create policy "staff view chat media" on storage.objects for select to authentic
 
 drop policy if exists "staff upload to own folder" on storage.objects;
 create policy "staff upload to own folder" on storage.objects for insert to authenticated
-  with check (bucket_id = 'chat-media' and split_part(name, '/', 1) = (select auth.uid())::text and (select private.is_active()));
+  with check (bucket_id = 'chat-media' and split_part(name, '/', 1) = (select auth.uid())::text and (select private.is_active()) and (select private.may_write()));
 
 drop policy if exists "staff delete own media, admins any" on storage.objects;
 drop policy if exists "staff delete own media" on storage.objects;
@@ -745,7 +785,7 @@ grant execute on function public.unused_files() to service_role;
 do $$
 declare t text;
 begin
-  foreach t in array array['profiles', 'channels', 'messages', 'reactions', 'tasks', 'announcements', 'channel_members', 'events', 'event_going', 'reports'] loop
+  foreach t in array array['profiles', 'channels', 'messages', 'reactions', 'tasks', 'announcements', 'channel_members', 'events', 'event_going', 'reports', 'site_state', 'admin_log'] loop
     if not exists (select 1 from pg_publication_tables
                    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);
@@ -761,7 +801,7 @@ create policy "staff see who is in calls" on realtime.messages for select to aut
 
 drop policy if exists "staff announce their calls" on realtime.messages;
 create policy "staff announce their calls" on realtime.messages for insert to authenticated
-  with check (private.can_use_topic((select realtime.topic()), extension));
+  with check ((extension = 'presence' or (select private.may_write())) and private.can_use_topic((select realtime.topic()), extension));
 
 -- ---------- Notifications while the portal is closed --------------------------
 -- Members can't read these tables at all; only the staff Edge Function can.
@@ -839,6 +879,162 @@ $$;
 
 revoke all on function public.save_push_device(text, text, text), public.forget_push_device(text) from public, anon;
 grant execute on function public.save_push_device(text, text, text), public.forget_push_device(text) to authenticated;
+
+-- ---------- Lockdown and the admin log ---------------------------------------
+
+-- What this login gets: 'ok', 'code' (give the code), 'setup' (an admin without two-step login),
+-- 'locked' (reading only, for now) or 'waiting' (not approved).
+create or replace function public.my_access() returns text
+language sql stable security definer set search_path = '' as $$
+  select case
+    when not exists (select 1 from public.profiles where id = auth.uid() and active) then 'waiting'
+    when private.login_is_enough() then case when private.may_write() then 'ok' else 'locked' end
+    when exists (select 1 from auth.mfa_factors where user_id = auth.uid() and status = 'verified') then 'code'
+    else 'setup'
+  end
+$$;
+
+create or replace function private.note(what text, about text, more text default '') returns void
+language sql security definer set search_path = '' as $$
+  insert into public.admin_log (actor_id, actor, action, target, detail)
+  values (auth.uid(),
+    case when auth.uid() is null then 'Supabase dashboard' else coalesce((select display_name from public.profiles where id = auth.uid()), 'Former member') end,
+    what, coalesce(about, ''), coalesce(more, ''))
+$$;
+
+create or replace function public.set_lockdown(locked boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not private.is_admin() then raise exception 'Only admins can do this' using errcode = '42501'; end if;
+  update public.site_state set locked_at = case when locked then now() end, locked_by = case when locked then auth.uid() end
+  where (locked_at is not null) is distinct from locked;
+  if found then perform private.note(case when locked then 'lockdown-on' else 'lockdown-off' end, ''); end if;
+end
+$$;
+
+create or replace function private.on_write_locked() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  -- No user: the server function, the dashboard, or an account being made or deleted.
+  if auth.uid() is not null and not private.may_write() then
+    raise exception 'Lockdown' using errcode = 'PT423';
+  end if;
+  return null;
+end
+$$;
+
+create or replace function private.log_profile() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op = 'DELETE' then
+    perform private.note('account-deleted', old.display_name);
+    return null;
+  end if;
+  if new.active is distinct from old.active then
+    perform private.note(case when new.active then 'access-given' else 'access-removed' end, new.display_name, new.role);
+  end if;
+  if new.role is distinct from old.role then perform private.note('role', new.display_name, old.role || ' → ' || new.role); end if;
+  if new.muted_until is distinct from old.muted_until then
+    perform private.note(case when new.muted_until is null then 'pause-ended' else 'paused' end, new.display_name,
+      case when new.muted_until is null then '' else ceil(extract(epoch from new.muted_until - now()) / 60)::text || ' minutes' end);
+  end if;
+  if (new.tier, new.title, new.department) is distinct from (old.tier, old.title, old.department) then
+    perform private.note('place', new.display_name, concat_ws(', ', new.tier, nullif(new.title, ''), nullif(new.department, '')));
+  end if;
+  return null;
+end
+$$;
+
+create or replace function private.log_channel() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if coalesce(new.dm_a, old.dm_a) is not null then return null; end if; -- direct chats are nobody else's business
+  if tg_op = 'INSERT' then perform private.note('channel-added', new.name, new.access);
+  elsif tg_op = 'DELETE' then perform private.note('channel-deleted', old.name);
+  elsif new.access is distinct from old.access then perform private.note('channel-access', new.name, old.access || ' → ' || new.access);
+  elsif new is distinct from old then perform private.note('channel-changed', new.name, case when new.name <> old.name then 'was ' || old.name else '' end);
+  end if;
+  return null;
+end
+$$;
+
+create or replace function private.log_guest() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare place text; who text;
+begin
+  select name into place from public.channels where id = coalesce(new.channel_id, old.channel_id);
+  select display_name into who from public.profiles where id = coalesce(new.member_id, old.member_id);
+  -- Nothing is found when the whole channel or account is being deleted, which has its own line.
+  if place is not null and who is not null then
+    perform private.note(case when tg_op = 'INSERT' then 'let-in' else 'taken-out' end, who, place);
+  end if;
+  return null;
+end
+$$;
+
+-- An admin deleting someone else's message. What it said is not kept.
+create or replace function private.log_message() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare place text;
+begin
+  if auth.uid() is null or auth.uid() is not distinct from old.author_id then return null; end if;
+  select name into place from public.channels where id = old.channel_id;
+  if place is not null then
+    perform private.note('message-deleted', coalesce((select display_name from public.profiles where id = old.author_id), 'Former member'), place);
+  end if;
+  return null;
+end
+$$;
+
+create or replace function private.log_simple() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_table_name = 'announcements' then
+    perform private.note(case when tg_op = 'INSERT' then 'announced' else 'announcement-deleted' end, left(case when tg_op = 'INSERT' then new.body else old.body end, 80));
+  elsif tg_op = 'DELETE' then perform private.note('report-deleted', coalesce((select display_name from public.profiles where id = old.member_id), 'Former member'), left(old.reason, 80));
+  elsif new.status is distinct from old.status then
+    perform private.note(case when new.status = 'closed' then 'report-closed' else 'report-reopened' end, coalesce((select display_name from public.profiles where id = new.member_id), 'Former member'), left(new.reason, 80));
+  end if;
+  return null;
+end
+$$;
+
+do $$
+declare t text;
+begin
+  -- Reports stay open to everyone, so people can still ask for help.
+  foreach t in array array['profiles', 'channels', 'messages', 'reactions', 'tasks', 'announcements', 'channel_members', 'events', 'event_going'] loop
+    execute format('drop trigger if exists a_lockdown on public.%I', t);
+    execute format('create trigger a_lockdown before insert or update or delete on public.%I for each statement execute function private.on_write_locked()', t);
+  end loop;
+end
+$$;
+drop trigger if exists log_admin on public.profiles;
+create trigger log_admin after update or delete on public.profiles for each row execute function private.log_profile();
+drop trigger if exists log_admin on public.channels;
+create trigger log_admin after insert or update or delete on public.channels for each row execute function private.log_channel();
+drop trigger if exists log_admin on public.channel_members;
+create trigger log_admin after insert or delete on public.channel_members for each row execute function private.log_guest();
+drop trigger if exists log_admin on public.messages;
+create trigger log_admin after delete on public.messages for each row execute function private.log_message();
+drop trigger if exists log_admin on public.announcements;
+create trigger log_admin after insert or delete on public.announcements for each row execute function private.log_simple();
+drop trigger if exists log_admin on public.reports;
+create trigger log_admin after update or delete on public.reports for each row execute function private.log_simple();
+
+alter table public.site_state enable row level security;
+alter table public.admin_log enable row level security;
+revoke all on public.site_state, public.admin_log from public, anon, authenticated;
+grant select on public.site_state, public.admin_log to authenticated;
+drop policy if exists "members see a lockdown" on public.site_state;
+create policy "members see a lockdown" on public.site_state for select to authenticated using ((select private.is_active()));
+drop policy if exists "admins read the log" on public.admin_log;
+create policy "admins read the log" on public.admin_log for select to authenticated using ((select private.is_admin()));
+
+revoke all on function private.note(text, text, text), private.on_write_locked(), private.log_profile(), private.log_channel(),
+  private.log_guest(), private.log_message(), private.log_simple() from public;
+revoke all on function public.my_access(), public.set_lockdown(boolean) from public, anon;
+grant execute on function public.my_access(), public.set_lockdown(boolean) to authenticated;
 
 -- ---------- Starter channels (only when there are none) ----------------------
 

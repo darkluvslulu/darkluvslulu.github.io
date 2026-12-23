@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Bell, CalendarDays, Flag, Hash, House, Lock, LogOut, Megaphone, Phone, PhoneOff, Plus, Search, Settings, SquareCheckBig, Users, Volume2, X } from 'lucide-react'
+import { Bell, CalendarDays, Flag, Hash, House, Lock, LogOut, Megaphone, Phone, PhoneOff, Plus, Search, Settings, ShieldCheck, SquareCheckBig, Users, Volume2, X } from 'lucide-react'
 import { Wordmark } from '../components/ui/Wordmark'
 import { Avatar } from './Avatar'
 import { ConnectionMeter } from './ConnectionMeter'
@@ -100,6 +100,7 @@ export function Sidebar({ me, view, channels, people, online, calls, counts, wai
             {link('events', 'Events', <CalendarDays {...icon} />)}
             {link('members', 'Directory', <Users {...icon} />, pending)}
             {isAdmin && link('reports', 'Reports', <Flag {...icon} />, reports)}
+            {isAdmin && link('security', 'Security', <ShieldCheck {...icon} />)}
           </ul>
           {streams.size > 0 && (
             <Section title="Live on Twitch">
