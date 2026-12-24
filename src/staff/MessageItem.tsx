@@ -118,7 +118,7 @@ export function MessageItem({ message, previous, people, me, parent, reactions, 
             </p>
           )}
           {message.media_path && message.media_type && message.media_width && message.media_height && (
-            <Attachment path={message.media_path} type={message.media_type} width={message.media_width} height={message.media_height} author={author} />
+            <Attachment path={message.media_path} type={message.media_type} width={message.media_width} height={message.media_height} wave={message.media_wave ?? undefined} author={author} />
           )}
           {draft === undefined ? (message.body || message.edited_at) && (
             <div className="text-[0.9375rem] leading-normal [overflow-wrap:anywhere] whitespace-pre-wrap">

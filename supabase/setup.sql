@@ -57,17 +57,20 @@ create table if not exists public.messages (
   created_at timestamptz not null default now(),
   edited_at  timestamptz
 );
--- A message can carry one picture or video, stored in the private bucket set up below.
+-- A message can carry one picture, video or voice message, stored in the private bucket set up below.
 alter table public.messages
   add column if not exists media_path   text unique,
   add column if not exists media_type   text,
   add column if not exists media_width  integer,
-  add column if not exists media_height integer;
+  add column if not exists media_height integer,
+  -- Voice messages only: how loud each part is, one hex digit per bar. Their width is the length in seconds.
+  add column if not exists media_wave   text;
 alter table public.messages alter column body set default '';
 alter table public.messages
   drop constraint if exists messages_body_check,
   drop constraint if exists messages_content_check,
-  drop constraint if exists messages_media_check;
+  drop constraint if exists messages_media_check,
+  drop constraint if exists messages_wave_check;
 alter table public.messages
   add constraint messages_content_check
     check (char_length(body) <= 4000 and (btrim(body) <> '' or media_path is not null)),
@@ -76,11 +79,12 @@ alter table public.messages
     or (
       num_nulls(media_path, media_type, media_width, media_height) = 0
       and media_path ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}\.[a-z0-9]{3,4}$'
-      and media_type in ('image/jpeg', 'image/png', 'image/gif', 'image/webp', 'video/mp4', 'video/webm', 'video/quicktime')
+      and media_type in ('image/jpeg', 'image/png', 'image/gif', 'image/webp', 'video/mp4', 'video/webm', 'video/quicktime', 'audio/mp4')
       and media_width between 1 and 20000
       and media_height between 1 and 20000
     )
-  );
+  ),
+  add constraint messages_wave_check check (media_wave is null or (media_type is not distinct from 'audio/mp4' and media_wave ~ '^[0-9a-f]{8,48}$'));
 -- A direct chat between two members is a channel only those two can see.
 alter table public.channels
   add column if not exists dm_a uuid references public.profiles (id) on delete cascade,
@@ -622,7 +626,7 @@ grant insert (body, audience), delete on public.announcements to authenticated;
 grant update (display_name, avatar_path, hue, banner, status, bio, twitch) on public.profiles to authenticated;
 grant insert (name, description, emoji, hue, kind, access, section, announce, max_people, position),
   update (name, description, emoji, hue, access, section, announce, max_people, position), delete on public.channels to authenticated;
-grant insert (channel_id, body, media_path, media_type, media_width, media_height, reply_to), update (body), delete on public.messages to authenticated;
+grant insert (channel_id, body, media_path, media_type, media_width, media_height, media_wave, reply_to), update (body), delete on public.messages to authenticated;
 
 drop policy if exists "read profiles" on public.profiles;
 create policy "read profiles" on public.profiles for select to authenticated
@@ -746,10 +750,10 @@ create policy "admins delete reports" on public.reports for delete to authentica
 -- ---------- Pictures and videos ----------------------------------------------
 
 -- Private: files open only through short-lived links that members can request.
--- Real pictures and videos only; SVG is left out because it can contain scripts.
+-- Real pictures, videos and voice messages only; SVG is left out because it can contain scripts.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('chat-media', 'chat-media', false, 52428800,
-        array['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'video/mp4', 'video/webm', 'video/quicktime'])
+        array['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'video/mp4', 'video/webm', 'video/quicktime', 'audio/mp4'])
 on conflict (id) do update
   set public = excluded.public, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
 

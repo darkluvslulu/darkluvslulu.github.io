@@ -385,7 +385,7 @@ Deno.serve(async (req) => {
       // Only the author, and only for a new message.
       if (!m || Date.now() - Date.parse(m.created_at) > 5 * 60_000) return reply(403, { error: 'access' })
       if (!(await mayAnnounce(user, `message:${String(body.message_id)}`, 24 * 3600))) return reply(200, { sent: 0 })
-      const words = m.body || (m.media_type?.startsWith('video/') ? 'Sent a video' : 'Sent a picture')
+      const words = m.body || (m.media_type?.startsWith('video/') ? 'Sent a video' : m.media_type?.startsWith('audio/') ? 'Sent a voice message' : 'Sent a picture')
       const sent = await notify(user, m.channels, (name) => ({
         title: m.channels.dm_a ? me.display_name
           : `${me.display_name} ${mentions(m.body, name) ? 'mentioned you ' : ''}in #${m.channels.name}`,

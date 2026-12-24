@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { linkTo } from './media'
+import { VoiceMessage } from './VoiceMessage'
 
 interface Props {
   path: string
   type: string
   width: number
   height: number
+  /** Voice messages only. */
+  wave?: string | undefined
   author: string
 }
 
-/** A picture or video in a message. Its space is reserved up front, so the chat never jumps. */
-export function Attachment({ path, type, width, height, author }: Props) {
+/** A picture, video or voice message. Its space is reserved up front, so the chat never jumps. */
+export function Attachment({ path, type, width, height, wave, author }: Props) {
   // undefined while loading, null when it can't be shown.
   const [url, setUrl] = useState<string | null>()
   const retried = useRef(false)
@@ -29,6 +32,7 @@ export function Attachment({ path, type, width, height, author }: Props) {
     void linkTo(path, true).then(setUrl)
   }
 
+  if (type.startsWith('audio/')) return <VoiceMessage url={url} seconds={width} wave={wave} author={author} onError={onError} />
   const isVideo = type.startsWith('video/')
   const scale = Math.min(1, 384 / width, 352 / height)
   const box = { aspectRatio: `${width} / ${height}`, width: `min(100%, ${Math.max(120, Math.round(width * scale))}px)` }

@@ -43,6 +43,8 @@ export type Message = {
   media_type?: string | null
   media_width?: number | null
   media_height?: number | null
+  /** Voice messages, from the phone app: how loud each part is, one hex digit per bar. */
+  media_wave?: string | null
   reply_to?: number | null
   pinned_at?: string | null
 }
@@ -164,4 +166,4 @@ export const dmPartner = (c: Channel, me: string) => (c.dm_a === me ? c.dm_b : c
 export const channelLabel = (c: Channel, me: string, people: ReadonlyMap<string, Profile>) =>
   c.dm_a ? people.get(dmPartner(c, me) ?? '')?.display_name ?? 'Former member' : `#${c.name}`
 
-export const preview = (m: Pick<Message, 'body' | 'media_type'>) => m.body.replace(/```(?:[\w+-]*\n)?|\*\*|`/g, '').replace(/\s+/g, ' ').trim().slice(0, 140) || (m.media_type?.startsWith('video/') ? 'Sent a video' : 'Sent a picture')
+export const preview = (m: Pick<Message, 'body' | 'media_type'>) => m.body.replace(/```(?:[\w+-]*\n)?|\*\*|`/g, '').replace(/\s+/g, ' ').trim().slice(0, 140) || (m.media_type?.startsWith('video/') ? 'Sent a video' : m.media_type?.startsWith('audio/') ? 'Sent a voice message' : 'Sent a picture')
