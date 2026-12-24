@@ -28,7 +28,8 @@ type Bytes = Uint8Array<ArrayBuffer>
 interface Device { user_id: string; endpoint: string; p256dh: string; auth: string; profiles: { display_name: string } }
 /** The last two are missing until the database script has been run again. */
 interface Place { id: string; name: string; dm_a: string | null; dm_b: string | null; kind?: string; max_people?: number | null }
-interface Note { title: string; body: string; tag: string; channel: string }
+/** The last three let the Android app ring with the caller's picture, and skip a call that arrives late. */
+interface Note { title: string; body: string; tag: string; channel: string; by?: string; direct?: boolean; at?: number }
 
 const headers = {
   'Access-Control-Allow-Origin': '*',
@@ -411,7 +412,7 @@ Deno.serve(async (req) => {
       const channelId = body.channel_id
       const tag = `call-${channelId}`
       if (!(await mayAnnounce(user, tag, 60))) return reply(200, { sent: 0 })
-      const sent = await notify(user, channel, () => ({ title: channel.dm_a ? `${me.display_name} is calling you` : `${me.display_name} started a call in #${channel.name}`, body: 'Click to open the portal and join.', tag, channel: channelId }), 60)
+      const sent = await notify(user, channel, () => ({ title: channel.dm_a ? `${me.display_name} is calling you` : `${me.display_name} started a call in #${channel.name}`, body: 'Click to open the portal and join.', tag, channel: channelId, by: user, direct: channel.dm_a !== null, at: Date.now() }), 60)
       return reply(200, { sent })
     }
 
