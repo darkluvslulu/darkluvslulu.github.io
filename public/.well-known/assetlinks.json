@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "lol.rozegroup.staff",
+      "sha256_cert_fingerprints": [
+        "4E:D1:EA:DC:3B:B3:72:75:BF:2E:78:A9:4B:AB:44:C8:16:59:30:75:A9:0D:C8:FA:12:24:17:DD:57:CC:6E:8B"
+      ]
+    }
+  }
+]
