@@ -40,9 +40,6 @@ jobs:
           # renamed repository is picked up without editing this file.
           BASE_PATH: ${{ steps.pages.outputs.base_path }}/
           VITE_SITE_URL: ${{ steps.pages.outputs.base_url }}
-          # Optional repository variables (Settings → Secrets and variables → Actions → Variables).
-          VITE_CONTACT_ENDPOINT: ${{ vars.VITE_CONTACT_ENDPOINT }}
-          VITE_CONTACT_EMAIL: ${{ vars.VITE_CONTACT_EMAIL }}
 
       - uses: actions/upload-pages-artifact@v3
         with:

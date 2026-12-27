@@ -67,6 +67,8 @@ export type Happening = { id: string; title: string; details: string; starts_at:
 export type Going = { event_id: string; user_id: string }
 export type Guest = { channel_id: string; member_id: string }
 export type Report = { id: string; reporter_id: string | null; member_id: string | null; message_id: number | null; excerpt: string; reason: string; status: 'open' | 'closed'; created_at: string }
+/** Sent by a visitor through the website's contact form. */
+export type Enquiry = { id: string; name: string; email: string; subject: string; message: string; status: 'open' | 'closed'; created_at: string }
 export type LogLine = { id: number; created_at: string; actor_id: string | null; actor: string; action: string; target: string; detail: string }
 export type CeremonyRules = { questions: string[]; votes_needed: number }
 export type Application = { user_id: string; answers: { question: string; answer: string }[]; status: 'answering' | 'open' | 'accepted' | 'declined'; yes: number; created_at: string; discord: string; invited_at: string | null }
@@ -91,6 +93,7 @@ type Database = {
       event_going: Table<Going, { event_id: string }, Record<string, never>>
       channel_members: Table<Guest, Guest, Record<string, never>>
       reports: Table<Report, Record<string, never>, { status: Report['status'] }>
+      enquiries: Table<Enquiry, Record<string, never>, { status: Enquiry['status'] }>
       ceremony: Table<CeremonyRules, Record<string, never>, Record<string, never>>
       applications: Table<Application, Record<string, never>, Record<string, never>>
       application_votes: Table<Vote, Record<string, never>, Record<string, never>>

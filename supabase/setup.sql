@@ -237,6 +237,17 @@ create table if not exists public.reports (
   created_at  timestamptz not null default now()
 );
 
+-- What visitors send through the website's contact form. Only admins can read it.
+create table if not exists public.enquiries (
+  id         uuid primary key default gen_random_uuid(),
+  name       text not null check (btrim(name) <> '' and char_length(name) <= 100),
+  email      text not null check (email ~ '^[^\s@]+@[^\s@]+\.[^\s@]{2,}$' and char_length(email) <= 254),
+  subject    text not null check (btrim(subject) <> '' and char_length(subject) <= 150),
+  message    text not null check (char_length(btrim(message)) >= 10 and char_length(message) <= 5000),
+  status     text not null default 'open' check (status in ('open', 'closed')),
+  created_at timestamptz not null default now()
+);
+
 -- Lockdown: while it is on, only admins can write, call or let people in.
 create table if not exists public.site_state (
   only_one  boolean primary key default true check (only_one),
@@ -788,7 +799,7 @@ grant execute on function public.unused_files() to service_role;
 do $$
 declare t text;
 begin
-  foreach t in array array['profiles', 'channels', 'messages', 'reactions', 'tasks', 'announcements', 'channel_members', 'events', 'event_going', 'reports', 'site_state', 'admin_log'] loop
+  foreach t in array array['profiles', 'channels', 'messages', 'reactions', 'tasks', 'announcements', 'channel_members', 'events', 'event_going', 'reports', 'enquiries', 'site_state', 'admin_log'] loop
     if not exists (select 1 from pg_publication_tables
                    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);
@@ -990,7 +1001,8 @@ $$;
 create or replace function private.log_simple() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  if tg_table_name = 'announcements' then
+  if tg_table_name = 'enquiries' then perform private.note('enquiry-deleted', ''); -- nothing about the visitor is kept
+  elsif tg_table_name = 'announcements' then
     perform private.note(case when tg_op = 'INSERT' then 'announced' else 'announcement-deleted' end, left(case when tg_op = 'INSERT' then new.body else old.body end, 80));
   elsif tg_op = 'DELETE' then perform private.note('report-deleted', coalesce((select display_name from public.profiles where id = old.member_id), 'Former member'), left(old.reason, 80));
   elsif new.status is distinct from old.status then
@@ -1224,6 +1236,48 @@ create policy "staff see the votes" on public.application_votes for select to au
 revoke all on function private.on_access_changed() from public;
 revoke all on function public.apply_to_join(text[], text), public.accept_application(uuid), public.mark_invited(uuid), public.vote(uuid, boolean), public.close_application(uuid, boolean), public.set_ceremony(text[], integer) from public, anon;
 grant execute on function public.apply_to_join(text[], text), public.accept_application(uuid), public.mark_invited(uuid), public.vote(uuid, boolean), public.close_application(uuid, boolean), public.set_ceremony(text[], integer) to authenticated;
+
+-- ---------- Messages from the website's contact form -------------------------
+
+-- Who wrote in the last hour, to stop floods. The address is scrambled with a secret that never leaves this table's schema.
+create table if not exists private.enquiry_secret (only_one boolean primary key default true check (only_one), secret uuid not null default gen_random_uuid());
+insert into private.enquiry_secret (only_one) values (true) on conflict do nothing;
+create table if not exists private.enquiry_senders (sender text not null, sent_at timestamptz not null default now());
+
+-- The only thing a visitor without an account can do here. Three an hour each, and thirty from everyone together.
+create or replace function public.send_enquiry(from_name text, from_email text, about text, words text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  headers json := nullif(current_setting('request.headers', true), '')::json;
+  address text := coalesce(headers ->> 'cf-connecting-ip', headers ->> 'x-forwarded-for', '');
+  who text;
+begin
+  perform pg_advisory_xact_lock(hashtext('enquiries')); -- one at a time, so the limits can't be raced
+  select encode(sha256(convert_to(secret::text || address, 'UTF8')), 'hex') into who from private.enquiry_secret;
+  delete from private.enquiry_senders where sent_at < now() - interval '1 hour';
+  if (select count(*) from private.enquiry_senders) >= 30 or (select count(*) from private.enquiry_senders where sender = who) >= 3 then
+    raise exception 'Too many messages' using errcode = 'PT429';
+  end if;
+  insert into public.enquiries (name, email, subject, message) values (btrim(from_name), btrim(from_email), btrim(about), btrim(words));
+  insert into private.enquiry_senders (sender) values (who);
+end
+$$;
+
+alter table public.enquiries enable row level security;
+revoke all on public.enquiries from public, anon, authenticated;
+revoke all on private.enquiry_secret, private.enquiry_senders from public, anon, authenticated;
+grant select, update (status), delete on public.enquiries to authenticated;
+drop policy if exists "admins read enquiries" on public.enquiries;
+create policy "admins read enquiries" on public.enquiries for select to authenticated using ((select private.is_admin()));
+drop policy if exists "admins close enquiries" on public.enquiries;
+create policy "admins close enquiries" on public.enquiries for update to authenticated
+  using ((select private.is_admin())) with check ((select private.is_admin()));
+drop policy if exists "admins delete enquiries" on public.enquiries;
+create policy "admins delete enquiries" on public.enquiries for delete to authenticated using ((select private.is_admin()));
+drop trigger if exists log_admin on public.enquiries;
+create trigger log_admin after delete on public.enquiries for each row execute function private.log_simple();
+revoke all on function public.send_enquiry(text, text, text, text) from public;
+grant execute on function public.send_enquiry(text, text, text, text) to anon, authenticated;
 
 -- ---------- Starter channels (only when there are none) ----------------------
 

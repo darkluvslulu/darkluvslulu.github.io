@@ -19,6 +19,8 @@ import { MemberRail } from './MemberRail'
 import { ReportDialog, ReportsPanel, type ReportAbout } from './Reports'
 import { useLockdown } from './useLockdown'
 import { useReports } from './useReports'
+import { EnquiriesPanel } from './EnquiriesPanel'
+import { useEnquiries } from './useEnquiries'
 import { mentions } from './text'
 import { SecurityPanel } from './SecurityPanel'
 import { SearchPanel } from './SearchPanel'
@@ -115,6 +117,10 @@ export function Workspace({ me }: { me: Profile }) {
   const ceremony = useCeremony(me.role !== 'member', me.id, (id) => {
     play('join')
     popup('Someone wants to join SORA', `${nameOf(id)} answered your questions. Click to read and vote.`, `apply-${id}`, () => go({ kind: 'ceremony' }), false)
+  })
+  const enquiries = useEnquiries(isAdmin && modern, (e) => {
+    play('message')
+    popup('New message from the website', `${e.name}: ${e.subject}`, `enquiry-${e.id}`, () => go({ kind: 'enquiries' }), false)
   })
   const { streams, problem: twitchProblem } = useLive(me.id, profiles, (s) => {
     play('join')
@@ -237,7 +243,7 @@ export function Workspace({ me }: { me: Profile }) {
     <div className="flex h-dvh overflow-hidden">
       <Sidebar
         me={self} view={open} channels={channels} people={people} online={online} calls={calls} counts={unread.counts} waiting={unread.waiting} streams={streams}
-        votes={ceremony.mine + (isAdmin ? ceremony.toInvite.length : 0)} pending={isAdmin ? profiles.filter((p) => !p.active && !ceremony.applications.some((a) => a.user_id === p.id)).length : 0} reports={reports.open}
+        votes={ceremony.mine + (isAdmin ? ceremony.toInvite.length : 0)} pending={isAdmin ? profiles.filter((p) => !p.active && !ceremony.applications.some((a) => a.user_id === p.id)).length : 0} reports={reports.open} enquiries={enquiries.open}
         call={callChannel && { channel: callChannel, label: isVoice(callChannel) ? callChannel.name : labelOf(callChannel), connected: inCall }}
         shown={menu} onClose={() => setMenu(false)} onGo={go} onJoin={join} onLeave={() => leaveCall()} onProfile={setCardId}
       />
@@ -312,6 +318,7 @@ export function Workspace({ me }: { me: Profile }) {
         {open.kind === 'members' && <DirectoryPanel me={self} profiles={profiles} online={online} onMessage={(id) => void openDm(id)} onChange={() => void refresh()} />}
         {open.kind === 'ceremony' && me.role !== 'member' && <CeremonyPanel store={ceremony} me={self} profiles={profiles} />}
         {open.kind === 'reports' && isAdmin && <ReportsPanel store={reports} people={people} onProfile={setCardId} />}
+        {open.kind === 'enquiries' && isAdmin && <EnquiriesPanel store={enquiries} />}
         {open.kind === 'security' && isAdmin && <SecurityPanel lockdown={lockdown} people={people} />}
         {open.kind === 'account' && <AccountPanel me={self} twoStep={lockdown.known} onChange={() => void refresh()} />}
         {open.kind === 'new-channel' && isAdmin && <NewChannel modern={modern} onDone={async (id) => { await refresh(); go({ kind: 'channel', id }) }} />}

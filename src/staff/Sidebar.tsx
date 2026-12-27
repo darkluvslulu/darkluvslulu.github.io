@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Bell, CalendarDays, Flag, Flower2, Hash, House, Lock, LogOut, Megaphone, Phone, PhoneOff, Plus, Search, Settings, ShieldCheck, SquareCheckBig, Users, Volume2, X } from 'lucide-react'
+import { Bell, CalendarDays, Flag, Flower2, Hash, House, Lock, LogOut, Mail, Megaphone, Phone, PhoneOff, Plus, Search, Settings, ShieldCheck, SquareCheckBig, Users, Volume2, X } from 'lucide-react'
 import { Wordmark } from '../components/ui/Wordmark'
 import { Avatar } from './Avatar'
 import { ConnectionMeter } from './ConnectionMeter'
@@ -25,6 +25,8 @@ interface Props {
   /** Accounts waiting for approval and open reports; admins only. */
   pending: number
   reports: number
+  /** Unanswered messages from the website; admins only. */
+  enquiries: number
   call: { channel: Channel; label: string; connected: boolean } | undefined
   shown: boolean
   onClose: () => void
@@ -47,7 +49,7 @@ function sections(channels: Channel[]): [string, Channel[]][] {
   return [...groups]
 }
 
-export function Sidebar({ me, view, channels, people, online, calls, counts, waiting, votes, streams, pending, reports, call, shown, onClose, onGo, onJoin, onLeave, onProfile }: Props) {
+export function Sidebar({ me, view, channels, people, online, calls, counts, waiting, votes, streams, pending, reports, enquiries, call, shown, onClose, onGo, onJoin, onLeave, onProfile }: Props) {
   const isAdmin = me.role === 'admin'
   const link = (page: Page, label: string, picture: ReactNode, count = 0) => (
     <li><button type="button" aria-current={view.kind === page ? 'page' : undefined} onClick={() => onGo({ kind: page })} className={row(view.kind === page)}>{picture}<span className="flex-1">{label}</span>{count > 0 && <Count n={count} loud />}</button></li>
@@ -102,6 +104,7 @@ export function Sidebar({ me, view, channels, people, online, calls, counts, wai
             {link('events', 'Events', <CalendarDays {...icon} />)}
             {link('members', 'Directory', <Users {...icon} />, pending)}
             {me.role !== 'member' && link('ceremony', 'Ceremony', <Flower2 {...icon} />, votes)}
+            {isAdmin && link('enquiries', 'Website messages', <Mail {...icon} />, enquiries)}
             {isAdmin && link('reports', 'Reports', <Flag {...icon} />, reports)}
             {isAdmin && link('security', 'Security', <ShieldCheck {...icon} />)}
           </ul>

@@ -1,3 +1,5 @@
+import { backend } from '../data/backend'
+
 export interface ContactInput {
   name: string
   email: string
@@ -26,7 +28,20 @@ export function validateContact(v: ContactInput): ContactErrors {
   return e
 }
 
-export function mailtoHref(to: string, v: ContactInput) {
-  const body = `${v.message.trim()}\n\n— ${v.name.trim()} (${v.email.trim()})`
-  return `mailto:${to}?subject=${encodeURIComponent(v.subject.trim())}&body=${encodeURIComponent(body)}`
+/** Stores the message for the admins. Returns what went wrong, or nothing when it arrived. */
+export async function sendEnquiry(v: ContactInput): Promise<string | undefined> {
+  try {
+    const answer = await fetch(`${backend.url}/rest/v1/rpc/send_enquiry`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: backend.publishableKey },
+      body: JSON.stringify({ from_name: v.name.trim(), from_email: v.email.trim(), about: v.subject.trim(), words: v.message.trim() }),
+      signal: AbortSignal.timeout(15_000),
+    })
+    if (answer.ok) return undefined
+    if (answer.status === 429) return 'We’ve had a lot of messages in the last hour. Please try again later.'
+    if (answer.status === 400) return 'Please check your details and try again.'
+    return 'Something went wrong on our side. Please try again later.'
+  } catch {
+    return 'We couldn’t reach the server. Check your connection and try again.'
+  }
 }

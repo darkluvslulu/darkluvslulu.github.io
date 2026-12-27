@@ -65,15 +65,12 @@ tags and `sitemap.xml` use the real address automatically. A different repositor
 (Settings → Pages → Custom domain) needs no code change. For local builds, `vite.config.ts` defaults the base to
 `/`; for a project site build with `BASE_PATH=/<repo>/ npm run build`.
 
-### Optional configuration (repository *variables*, not secrets — they are public in the built site)
+### Contact form
 
-| Variable | Effect |
-| --- | --- |
-| `VITE_CONTACT_ENDPOINT` | Contact form POSTs JSON `{name,email,subject,message}` here and reports the real result. Any form service that accepts JSON and allows CORS works. |
-| `VITE_CONTACT_EMAIL` | Without an endpoint, the form validates and opens the visitor's email app addressed here. |
-
-With neither set, the contact form is shown **disabled** with a notice that online enquiries are not open. It never
-claims a message was sent. No official ROZE email address is included in this repository. See `.env.example`.
+Messages from `/contact` are stored by the `send_enquiry` function in `supabase/setup.sql` and appear under **Website
+messages** in the staff portal, for admins only. Visitors can add a message and nothing else. The database checks every
+field and allows three messages an hour per sender and thirty in total. The form says a message arrived only once it is
+stored. No official ROZE email address is included in this repository.
 
 ## Staff portal (`/staff`)
 

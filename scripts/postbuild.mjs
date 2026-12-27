@@ -26,11 +26,10 @@ const template = readFileSync(join(dist, 'index.html'), 'utf8')
 const { render: renderApp } = await import(pathToFileURL(join(ssrDir, 'entry-server.js')).href)
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
-// Public pages may talk only to this site, the backend (for the public team list) and, once set up, the contact form's service.
-const contactOrigin = process.env.VITE_CONTACT_ENDPOINT ? ` ${new URL(process.env.VITE_CONTACT_ENDPOINT).origin}` : ''
+// Public pages may talk only to this site and the backend, which stores contact messages.
 const cspFor = (connect) =>
   `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src ${connect}; form-action 'self'; base-uri 'self'; object-src 'none'`
-const csp = cspFor(`'self'${contactOrigin}`)
+const csp = cspFor(`'self' ${backend.url}`)
 // The staff portal may talk to its own backend (HTTPS and live updates) and the call servers, and nothing else.
 // Only allowed once a Discord server is set.
 const discord = backend.discordServerId
