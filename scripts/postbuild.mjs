@@ -62,11 +62,14 @@ async function page({ title, description, path }, { hydrate }) {
     head.push(`<link rel="canonical" href="${urlFor(path)}" />`, `<meta property="og:url" content="${urlFor(path)}" />`)
   }
   if (siteUrl) {
+    // Drawn by scripts/share-cards.mjs.
+    const slug = /^\/ventures\/(.+)$/.exec(path ?? '')?.[1]
+    const card = `${siteUrl}/${slug ? `og/${slug}` : 'og'}.png`
     head.push(
-      `<meta property="og:image" content="${siteUrl}/og.png" />`,
+      `<meta property="og:image" content="${card}" />`,
       '<meta property="og:image:width" content="1200" />',
       '<meta property="og:image:height" content="630" />',
-      `<meta name="twitter:image" content="${siteUrl}/og.png" />`,
+      `<meta name="twitter:image" content="${card}" />`,
     )
   }
   if (path === '/') {
@@ -94,6 +97,12 @@ writeFileSync(join(dist, 'robots.txt'), `User-agent: *\nAllow: /\n${siteUrl ? `\
 if (siteUrl) {
   const urls = routeMeta.map((r) => `  <url><loc>${urlFor(r.path)}</loc></url>`).join('\n')
   writeFileSync(join(dist, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`)
+}
+if (siteUrl) {
+  // Where to report a security problem (RFC 9116). It must carry an end date, so each build moves it on.
+  mkdirSync(join(dist, '.well-known'), { recursive: true })
+  const expires = new Date(Date.now() + 330 * 24 * 3600 * 1000).toISOString()
+  writeFileSync(join(dist, '.well-known/security.txt'), `Contact: ${siteUrl}/contact/\nExpires: ${expires}\nPreferred-Languages: en\nCanonical: ${siteUrl}/.well-known/security.txt\n`)
 }
 rmSync(ssrDir, { recursive: true, force: true })
 console.log(`postbuild: prerendered ${routeMeta.length} routes + /staff + 404.html${siteUrl ? ' + sitemap.xml' : ' (VITE_SITE_URL unset: no canonical/sitemap)'}`)

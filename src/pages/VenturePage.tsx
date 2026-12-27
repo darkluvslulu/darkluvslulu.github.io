@@ -12,6 +12,7 @@ import { StatusBadge } from '../components/ui/StatusBadge'
 import { getVenture, ventures } from '../data/ventures'
 import { fadeUp, stagger } from '../lib/motion'
 import { VentureProgressSection } from '../components/ventures/VentureProgressSection'
+import { LatestNews } from '../components/sections/LatestNews'
 import NotFoundPage from './NotFoundPage'
 
 /** Single layout for every venture, rendered in that venture's own palette. */
@@ -59,7 +60,7 @@ export default function VenturePage() {
           </Reveal>
           <Reveal className="md:col-span-4 md:col-start-9" delay={0.1}>
             <dl className="divide-y rounded-card border" style={{ borderColor: `${t.fg}1f`, background: t.surface, ['--tw-divide-color' as string]: `${t.fg}1f` }}>
-              <div className="p-6">
+              <div className="p-6" style={{ borderColor: `${t.fg}1f` }}>
                 <dt className="text-xs " style={{ color: t.muted }}>Status</dt>
                 <dd className="mt-3"><StatusBadge status={v.status} accent={t.accent} /></dd>
                 <dd className="mt-3 text-sm" style={{ color: t.muted }}>{v.statusNote}</dd>
@@ -83,6 +84,10 @@ export default function VenturePage() {
                     </ul>
                   )}
                 </dd>
+              </div>
+              <div className="px-6 py-4" style={{ borderColor: `${t.fg}1f` }}>
+                <dt className="sr-only">Questions</dt>
+                <dd><Link to="/contact" state={{ subject: `Question about ${v.name}` }} className="link-underline inline-flex min-h-11 items-center text-sm" style={{ color: t.fg }}>Ask about {v.name}</Link></dd>
               </div>
             </dl>
           </Reveal>
@@ -143,6 +148,8 @@ export default function VenturePage() {
         </section>
         )}
       </article>
+
+      <LatestNews key={v.slug} venture={v.slug} title={`News from ${v.name}`} />
 
       <section aria-labelledby="related-title">
         <div className="container-page py-(--spacing-section)">

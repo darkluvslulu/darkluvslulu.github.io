@@ -7,7 +7,7 @@ export default function PrivacyPage() {
       <p>This policy explains how the ROZE Group website handles information. It covers this website only, not the individual ventures’ products, which will publish their own policies.</p>
       <h2>What this site collects</h2>
       <p>The website itself sets no cookies, runs no analytics and loads no third-party tracking scripts. Fonts are served from the same host as the site.</p>
-      <p>The site is delivered by Cloudflare, with GitHub Pages as a backup. Either may log technical information such as IP addresses when pages are requested; see their own privacy statements for details.</p>
+      <p>The site is delivered by Cloudflare, with GitHub Pages as a backup. Either may log technical information such as IP addresses when pages are requested; see their own privacy statements for details. News on the home, venture and News pages loads from Supabase, our database provider, which receives your IP address too.</p>
       <h2>Contact form</h2>
       <p>If you use the <Link to="/contact">contact form</Link>, the details you enter (name, email, subject and message) are stored with Supabase, our database provider. Only ROZE admins can read them, and they’re used only to read and answer your message. They’re kept until an admin deletes them. To stop spam, we also store a scrambled form of your IP address, which is removed the next time someone writes after an hour has passed.</p>
       <h2>Accounts</h2>

@@ -1,4 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react'
+import { useLocation } from 'react-router'
+import { isFirstPaint } from '../../lib/firstPaint'
 import { limits, sendEnquiry, validateContact, type ContactErrors, type ContactInput } from '../../lib/contact'
 import { TextAreaField, TextField } from '../ui/Field'
 import { Arrow } from '../ui/Button'
@@ -10,7 +12,9 @@ const empty: ContactInput = { name: '', email: '', subject: '', message: '' }
 
 /** Sends to the admins' list in the staff portal, and says so only once the database has stored it. */
 export function ContactForm() {
-  const [values, setValues] = useState<ContactInput>(empty)
+  // A venture page's "Ask about" link fills in the subject. Not after a refresh: the ready-made page starts empty.
+  const from = useLocation().state as { subject?: unknown } | null
+  const [values, setValues] = useState<ContactInput>(() => ({ ...empty, subject: !isFirstPaint() && typeof from?.subject === 'string' ? from.subject : '' }))
   const [errors, setErrors] = useState<ContactErrors>({})
   const [status, setStatus] = useState<Status>({ kind: 'idle' })
   const [website, setWebsite] = useState('') // honeypot
