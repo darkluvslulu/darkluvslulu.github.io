@@ -25,6 +25,18 @@ export interface VentureImage {
   height: number
 }
 
+/** Where a venture's work really is, taken from its repository. */
+export interface VentureProgress {
+  /** The day the repository was last read, e.g. '28 December 2026'. */
+  checked: string
+  /** Finished and in the main version. */
+  built: string[]
+  /** Written, but still waiting in open pull requests. */
+  inReview?: string[]
+  /** Not finished yet. */
+  next: string[]
+}
+
 export interface Venture {
   slug: string
   name: string
@@ -38,6 +50,7 @@ export interface Venture {
   links: VentureLink[]
   /** Real product screenshots, sourced from the venture's own published material. */
   images?: VentureImage[]
+  progress?: VentureProgress
   /** Technical facts shown on the profile, e.g. platform or licence. */
   facts?: { label: string; value: string }[]
   /** Overrides for the 'Areas of focus' section heading and intro. */

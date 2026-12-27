@@ -14,7 +14,7 @@ export const ventures: Venture[] = [
     positioning: 'Time, without the friction.',
     description: [
       'TEMPO is a desktop calendar for Windows, built with C#, .NET 10 and Avalonia. It is designed to feel calm: soft frosted-glass surfaces, a lavender light theme and restrained motion that respects reduced-motion settings.',
-      'It offers five views — Day, Week, Month, Year and Agenda — with direct manipulation and keyboard-first navigation. TEMPO is a work in progress: the interface currently runs on in-memory sample data, and persistence, sync and recurrence are not yet wired in.',
+      'It offers five views — Day, Week, Month, Year and Agenda — with direct manipulation and keyboard-first navigation. TEMPO is a work in progress: today’s main version runs on sample data. Saving a real calendar on your own computer is written and waiting for review.',
     ],
     focus: [
       'Day, Week, Month, Year and Agenda views with overlap-aware layout',
@@ -24,7 +24,22 @@ export const ventures: Venture[] = [
     ],
     status: 'In development',
     statusNote:
-      'Early pre-release (v0.1.0). The UI runs on in-memory data; recurrence, persistence in the UI, sync, ICS import/export and notifications are not built yet.',
+      'Early pre-release (v0.1.0). The main version does not save events yet, so it is not ready for everyday use.',
+    progress: {
+      checked: '28 December 2026',
+      built: [
+        'Five calendar views, with drag, resize and full event editing',
+        'Search across titles, locations and notes',
+        'Refreshed glass interface, with text contrast checked against WCAG AA',
+        'Year view reworked to build its page about five times faster',
+      ],
+      inReview: [
+        'Saving events to a local database, with verified backups before upgrades',
+        'Safer handling of time zones, daylight saving and damaged records',
+        'TEMPO’s own app and taskbar icon',
+      ],
+      next: ['Repeating events', 'Calendar file (ICS) import and export', 'Sync, sharing and notifications'],
+    },
     links: [
       { label: 'Source code on GitHub', href: 'https://github.com/darkluvslulu/TEMPO' },
       { label: 'v0.1.0 pre-release', href: 'https://github.com/darkluvslulu/TEMPO/releases' },
@@ -64,7 +79,22 @@ export const ventures: Venture[] = [
     ],
     status: 'Early research',
     statusNote:
-      'Early development and not production-ready. The product vision and engineering foundations are being established; the platform areas listed here are planned, not implemented.',
+      'Early development and not production-ready. MATTER does not protect a computer yet. The foundations are in place, and the platform areas listed here are the plan.',
+    progress: {
+      checked: '28 December 2026',
+      built: [
+        'Written specification, threat model and feature catalogue',
+        'Recorded design decisions, including no custom kernel driver in the initial phases',
+        'Core libraries with automated build and test checks',
+      ],
+      inReview: [
+        'Local storage with a tamper-evident audit log',
+        'Process and Windows event log collectors that only observe',
+        'Process intelligence: what started what, and in which context',
+        'Experimental detection engine. Its three rules are switched off and tested only on synthetic data',
+      ],
+      next: ['Background service with authenticated connections', 'File inspection, YARA-X rules and quarantine', 'Ransomware and network defences', 'Desktop app'],
+    },
     links: [{ label: 'Source code on GitHub', href: 'https://github.com/darkluvslulu/MATTER' }],
     facts: [
       { label: 'Platform', value: 'Windows (initial target)' },
@@ -94,7 +124,22 @@ export const ventures: Venture[] = [
     ],
     status: 'In development',
     statusNote:
-      'Early-stage and not production-ready. Milestone work through M6 (event correlation and intelligence) is in the public repository; real-time protection, ransomware defence and quarantine are still on the roadmap.',
+      'Early-stage and not production-ready. LUAV observes and raises alerts, but does not block or quarantine anything yet. Keep Microsoft Defender on.',
+    progress: {
+      checked: '28 December 2026',
+      built: [
+        'Live Windows sensors for processes, loaded modules, files, the registry and the network',
+        'File inspection: hashes, signatures, program structure, archives and YARA-X',
+        'Intelligence engine that links related activity into explained alerts',
+        'Background service with verified, audited connections',
+        'Desktop app with live service status and settings',
+        'Foundry, which builds, tests and measures every change',
+      ],
+      next: ['Scanning and alerts inside the desktop app', 'Quarantine and graduated response', 'Ransomware defence', 'False-positive testing on a large set of clean files'],
+    },
+    images: [
+      { src: 'ventures/luav/overview.webp', alt: 'LUAV desktop overview. It reads “Not protecting”, says the service is not running, and lists which capabilities are implemented in this build', caption: 'Overview, with the background service stopped. LUAV says plainly when it isn’t protecting you.', width: 1180, height: 760 },
+    ],
     links: [{ label: 'Source code on GitHub', href: 'https://github.com/darkluvslulu/LUAV' }],
     facts: [
       { label: 'Platform', value: 'Windows 11 (x64)' },

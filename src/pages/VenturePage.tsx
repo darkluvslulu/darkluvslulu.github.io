@@ -11,6 +11,7 @@ import { Reveal } from '../components/ui/Reveal'
 import { StatusBadge } from '../components/ui/StatusBadge'
 import { getVenture, ventures } from '../data/ventures'
 import { fadeUp, stagger } from '../lib/motion'
+import { VentureProgressSection } from '../components/ventures/VentureProgressSection'
 import NotFoundPage from './NotFoundPage'
 
 /** Single layout for every venture, rendered in that venture's own palette. */
@@ -104,13 +105,15 @@ export default function VenturePage() {
           </ul>
         </section>
 
+        {v.progress && <VentureProgressSection progress={v.progress} theme={t} />}
+
         {v.showImagery !== false && (
         <section className="container-page border-t py-20 md:py-28" style={{ borderColor: `${t.fg}14` }} aria-labelledby="imagery-title">
           <Reveal>
             <h2 id="imagery-title" className="text-title" style={{ color: t.fg }}>Product imagery</h2>
             <p className="mt-4 max-w-xl" style={{ color: t.muted }}>
               {v.images?.length
-                ? `Screenshots from the current development build of ${v.name}, as published in its repository.`
+                ? `${v.images.length === 1 ? 'A screenshot' : 'Screenshots'} from ${v.name}’s development build.`
                 : `Screenshots will be published here once ${v.name} is ready to be shown. The artwork on this page is an abstract identity study, not the product.`}
             </p>
           </Reveal>
