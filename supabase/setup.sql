@@ -248,6 +248,16 @@ create table if not exists public.enquiries (
   created_at timestamptz not null default now()
 );
 
+-- News on the public website: anyone can read it, only admins write it.
+create table if not exists public.news (
+  id         uuid primary key default gen_random_uuid(),
+  title      text not null check (btrim(title) <> '' and char_length(title) <= 120),
+  body       text not null check (btrim(body) <> '' and char_length(body) <= 5000),
+  venture    text check (venture in ('tempo', 'matter', 'luav', 'sora', 'faultline', 'lumora')),
+  created_at timestamptz not null default now()
+);
+create index if not exists news_created_idx on public.news (created_at desc);
+
 -- Lockdown: while it is on, only admins can write, call or let people in.
 create table if not exists public.site_state (
   only_one  boolean primary key default true check (only_one),
@@ -1002,6 +1012,9 @@ create or replace function private.log_simple() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   if tg_table_name = 'enquiries' then perform private.note('enquiry-deleted', ''); -- nothing about the visitor is kept
+  elsif tg_table_name = 'news' then
+    if tg_op = 'UPDATE' and new is not distinct from old then return null; end if;
+    perform private.note(case tg_op when 'INSERT' then 'news-posted' when 'UPDATE' then 'news-changed' else 'news-deleted' end, coalesce(new.title, old.title));
   elsif tg_table_name = 'announcements' then
     perform private.note(case when tg_op = 'INSERT' then 'announced' else 'announcement-deleted' end, left(case when tg_op = 'INSERT' then new.body else old.body end, 80));
   elsif tg_op = 'DELETE' then perform private.note('report-deleted', coalesce((select display_name from public.profiles where id = old.member_id), 'Former member'), left(old.reason, 80));
@@ -1278,6 +1291,24 @@ drop trigger if exists log_admin on public.enquiries;
 create trigger log_admin after delete on public.enquiries for each row execute function private.log_simple();
 revoke all on function public.send_enquiry(text, text, text, text) from public;
 grant execute on function public.send_enquiry(text, text, text, text) to anon, authenticated;
+
+-- ---------- News on the public website ----------------------------------------
+
+alter table public.news enable row level security;
+revoke all on public.news from public, anon, authenticated;
+grant select on public.news to anon, authenticated;
+grant insert (title, body, venture), update (title, body, venture), delete on public.news to authenticated;
+drop policy if exists "anyone reads news" on public.news;
+create policy "anyone reads news" on public.news for select to anon, authenticated using (true);
+drop policy if exists "admins post news" on public.news;
+create policy "admins post news" on public.news for insert to authenticated with check ((select private.is_admin()));
+drop policy if exists "admins change news" on public.news;
+create policy "admins change news" on public.news for update to authenticated
+  using ((select private.is_admin())) with check ((select private.is_admin()));
+drop policy if exists "admins delete news" on public.news;
+create policy "admins delete news" on public.news for delete to authenticated using ((select private.is_admin()));
+drop trigger if exists log_admin on public.news;
+create trigger log_admin after insert or update or delete on public.news for each row execute function private.log_simple();
 
 -- ---------- Starter channels (only when there are none) ----------------------
 

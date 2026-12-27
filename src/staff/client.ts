@@ -1,3 +1,4 @@
+import type { NewsPost } from '../lib/news'
 import { createClient } from '@supabase/supabase-js'
 import { backend } from '../data/backend'
 import type { Tier } from './tiers'
@@ -94,6 +95,7 @@ type Database = {
       channel_members: Table<Guest, Guest, Record<string, never>>
       reports: Table<Report, Record<string, never>, { status: Report['status'] }>
       enquiries: Table<Enquiry, Record<string, never>, { status: Enquiry['status'] }>
+      news: Table<NewsPost, Pick<NewsPost, 'title' | 'body' | 'venture'>, Pick<NewsPost, 'title' | 'body' | 'venture'>>
       ceremony: Table<CeremonyRules, Record<string, never>, Record<string, never>>
       applications: Table<Application, Record<string, never>, Record<string, never>>
       application_votes: Table<Vote, Record<string, never>, Record<string, never>>

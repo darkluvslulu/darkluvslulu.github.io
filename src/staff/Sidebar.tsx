@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Bell, CalendarDays, Flag, Flower2, Hash, House, Lock, LogOut, Mail, Megaphone, Phone, PhoneOff, Plus, Search, Settings, ShieldCheck, SquareCheckBig, Users, Volume2, X } from 'lucide-react'
+import { Bell, CalendarDays, Flag, Flower2, Hash, House, Lock, LogOut, Mail, Megaphone, Newspaper, Phone, PhoneOff, Plus, Search, Settings, ShieldCheck, SquareCheckBig, Users, Volume2, X } from 'lucide-react'
 import { Wordmark } from '../components/ui/Wordmark'
 import { Avatar } from './Avatar'
 import { ConnectionMeter } from './ConnectionMeter'
@@ -105,6 +105,7 @@ export function Sidebar({ me, view, channels, people, online, calls, counts, wai
             {link('members', 'Directory', <Users {...icon} />, pending)}
             {me.role !== 'member' && link('ceremony', 'Ceremony', <Flower2 {...icon} />, votes)}
             {isAdmin && link('enquiries', 'Website messages', <Mail {...icon} />, enquiries)}
+            {isAdmin && link('news', 'Website news', <Newspaper {...icon} />)}
             {isAdmin && link('reports', 'Reports', <Flag {...icon} />, reports)}
             {isAdmin && link('security', 'Security', <ShieldCheck {...icon} />)}
           </ul>

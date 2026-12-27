@@ -94,6 +94,9 @@ function words({ action, target, detail }: LogLine): string {
     case 'message-deleted': return `deleted a message by ${target} in #${detail}`
     case 'announced': return `posted an announcement: ${target}`
     case 'announcement-deleted': return `deleted an announcement: ${target}`
+    case 'news-posted': return `posted on the website: ${target}`
+    case 'news-changed': return `edited website news: ${target}`
+    case 'news-deleted': return `deleted website news: ${target}`
     case 'enquiry-deleted': return 'deleted a website message'
     case 'report-closed': return `closed a report about ${target}${more}`
     case 'report-reopened': return `reopened a report about ${target}${more}`

@@ -72,6 +72,11 @@ messages** in the staff portal, for admins only. Visitors can add a message and 
 field and allows three messages an hour per sender and thirty in total. The form says a message arrived only once it is
 stored. No official ROZE email address is included in this repository.
 
+### News
+
+Admins write posts under **Website news** in the staff portal, and `/news` loads them from the `news` table when someone
+opens the page. Anyone can read them; only admins can add, change or delete them.
+
 ## Staff portal (`/staff`)
 
 Everything about staff, members and calls is behind this login; the public site shows and links none of it beyond **Sign in**. Besides text and voice channels (open to everyone, staff, chosen people or admins, enforced by the database rules), the portal has a directory, events, reports, saved notifications, direct messages, replies, reactions, @mentions, pins, search, a task board, announcements and calls. Direct messages are limited to their two members by the database rules, but anyone with access to the Supabase dashboard can read them. After changing `supabase/setup.sql` or `supabase/functions/staff/index.ts`, run or deploy them again in Supabase by hand.

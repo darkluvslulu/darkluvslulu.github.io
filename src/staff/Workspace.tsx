@@ -20,6 +20,7 @@ import { ReportDialog, ReportsPanel, type ReportAbout } from './Reports'
 import { useLockdown } from './useLockdown'
 import { useReports } from './useReports'
 import { EnquiriesPanel } from './EnquiriesPanel'
+import { NewsPanel } from './NewsPanel'
 import { useEnquiries } from './useEnquiries'
 import { mentions } from './text'
 import { SecurityPanel } from './SecurityPanel'
@@ -319,6 +320,7 @@ export function Workspace({ me }: { me: Profile }) {
         {open.kind === 'ceremony' && me.role !== 'member' && <CeremonyPanel store={ceremony} me={self} profiles={profiles} />}
         {open.kind === 'reports' && isAdmin && <ReportsPanel store={reports} people={people} onProfile={setCardId} />}
         {open.kind === 'enquiries' && isAdmin && <EnquiriesPanel store={enquiries} />}
+        {open.kind === 'news' && isAdmin && <NewsPanel />}
         {open.kind === 'security' && isAdmin && <SecurityPanel lockdown={lockdown} people={people} />}
         {open.kind === 'account' && <AccountPanel me={self} twoStep={lockdown.known} onChange={() => void refresh()} />}
         {open.kind === 'new-channel' && isAdmin && <NewChannel modern={modern} onDone={async (id) => { await refresh(); go({ kind: 'channel', id }) }} />}
